@@ -362,6 +362,7 @@ final class PhoneOtpService
         }
 
         return max(1, $oldest->getCreatedAt()->getTimestamp() + 3600 - time());
+    }
 
     /** @return int число challenge за последний час до этой отправки */
     private function assertRateLimit(string $phone): int
@@ -377,7 +378,6 @@ final class PhoneOtpService
             ->getQuery()
             ->getSingleScalarResult();
         if ($countHour >= self::HOUR_LIMIT) {
-            throw new \DomainException('otp_rate_limited');
             throw new OtpCooldownException('otp_rate_limited', $this->secondsUntilHourSlotFrees($phone));
         }
 
@@ -396,6 +396,7 @@ final class PhoneOtpService
                 $elapsed = time() - $latest->getCreatedAt()->getTimestamp();
                 if ($elapsed < $minInterval) {
                     throw new OtpCooldownException('otp_too_soon', $minInterval - $elapsed);
+                }
             }
         }
 
