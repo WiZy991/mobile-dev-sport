@@ -11,7 +11,9 @@ use App\Service\Auth\AuthAbuseGuard;
 use App\Service\Auth\ClientIp;
 use App\Service\Auth\EmailVerificationService;
 use App\Service\Auth\PhoneNormalizer;
+use App\Service\Auth\OtpCooldownException;
 use App\Service\Auth\PhoneOtpService;
+use App\Service\Auth\SmartCaptchaGate;
 use App\Service\Auth\YandexSmartCaptchaVerifier;
 use App\Service\Lead\LeadIngestionService;
 use App\Service\Lead\LeadSource;
@@ -36,6 +38,7 @@ class PhoneAuthController extends AbstractController
         private readonly EmailVerificationService $emailVerification,
         private readonly AuthAbuseGuard $abuse,
         private readonly YandexSmartCaptchaVerifier $smartCaptcha,
+        private readonly SmartCaptchaGate $captchaGate,
     ) {
     }
 
@@ -54,27 +57,34 @@ class PhoneAuthController extends AbstractController
         }
 
         $data = json_decode($request->getContent(), true) ?? [];
+        $phone = (string) ($data['phone'] ?? '');
         if ($this->smartCaptcha->isEnabled()) {
-            $token = trim((string) ($data['smart_captcha_token'] ?? $data['smart-token'] ?? ''));
-            if ($token === '') {
-                return $this->json([
-                    'error' => 'Пройдите проверку «я не робот», затем запросите код снова.',
-                    'code' => 'smart_captcha_required',
-                ], 400);
-            }
-            if (!$this->smartCaptcha->verify($token, ClientIp::from($request))) {
-                return $this->json([
-                    'error' => 'Проверка капчи не пройдена. Попробуйте ещё раз.',
-                    'code' => 'smart_captcha_failed',
-                ], 400);
+            $this->captchaGate->noteAttempt($request, $phone);
+            if ($this->captchaGate->needsChallenge($request, $phone)) {
+                $token = trim((string) ($data['smart_captcha_token'] ?? $data['smart-token'] ?? ''));
+                if ($token === '') {
+                    return $this->json([
+                        'error' => 'Подтвердите, что код запрашиваете вы.',
+                        'code' => 'smart_captcha_required',
+                    ], 400);
+                }
+                if (!$this->smartCaptcha->verify($token, ClientIp::from($request))) {
+                    return $this->json([
+                        'error' => 'Проверка не пройдена. Попробуйте ещё раз.',
+                        'code' => 'smart_captcha_failed',
+                    ], 400);
+                }
+                $this->captchaGate->rememberPass($request, $phone);
             }
         }
 
         try {
             $payload = $this->otp->request(
-                (string) ($data['phone'] ?? ''),
+                $phone,
                 strtolower(trim((string) ($data['channel'] ?? ''))),
             );
+        } catch (OtpCooldownException $e) {
+            return $this->otpError($e->errorCode, $e->retryAfterSec);
         } catch (\DomainException $e) {
             return $this->otpError($e->getMessage());
         }
@@ -91,12 +101,17 @@ class PhoneAuthController extends AbstractController
         }
 
         $data = json_decode($request->getContent(), true) ?? [];
+        $phone = (string) ($data['phone'] ?? '');
         try {
             $result = $this->otp->verify(
-                (string) ($data['phone'] ?? ''),
+                $phone,
                 (string) ($data['code'] ?? ''),
             );
         } catch (\DomainException $e) {
+            if (\in_array($e->getMessage(), ['invalid_code', 'otp_locked'], true)) {
+                $this->captchaGate->recordFailure($phone);
+            }
+
             return $this->otpError($e->getMessage());
         }
 
@@ -262,7 +277,7 @@ class PhoneAuthController extends AbstractController
             ->getOneOrNullResult();
     }
 
-    private function otpError(string $code): JsonResponse
+    private function otpError(string $code, ?int $retryAfterSec = null): JsonResponse
     {
         $map = [
             'invalid_phone' => [400, 'Укажите номер телефона полностью'],
@@ -270,7 +285,7 @@ class PhoneAuthController extends AbstractController
             'channel_unavailable' => [503, 'Не удалось отправить код. Используйте другие варианты входа.'],
             'channel_undeliverable' => [422, 'Не удалось отправить код. Используйте другие варианты входа.'],
             'channel_failed' => [503, 'Не удалось отправить код. Используйте другие варианты входа.'],
-            'otp_rate_limited' => [429, 'Слишком много запросов кода. Попробуйте позже.'],
+            'otp_rate_limited' => [429, 'За час можно отправить не больше пяти SMS. Попробуйте позже или войдите другим способом.'],
             'otp_too_soon' => [429, 'Повторная отправка будет доступна через несколько секунд'],
             'otp_not_found' => [400, 'Сначала запросите код'],
             'otp_expired' => [400, 'Код устарел, запросите новый'],
@@ -281,7 +296,11 @@ class PhoneAuthController extends AbstractController
             'user_blocked' => [403, 'Аккаунт заблокирован. Обратитесь в клуб.'],
         ];
         [$status, $message] = $map[$code] ?? [400, 'Не удалось обработать код'];
+        $payload = ['error' => $message, 'code' => $code];
+        if ($retryAfterSec !== null && $retryAfterSec > 0) {
+            $payload['retry_after_sec'] = $retryAfterSec;
+        }
 
-        return $this->json(['error' => $message, 'code' => $code], $status);
+        return $this->json($payload, $status);
     }
 }

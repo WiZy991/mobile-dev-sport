@@ -1,5 +1,6 @@
 package com.fitnessclub.app.di
 
+import android.provider.Settings
 import android.util.Log
 import android.content.Context
 import com.fitnessclub.app.BuildConfig
@@ -41,6 +42,7 @@ object AppModule {
     @Provides
     @Singleton
     fun provideOkHttpClient(
+        @ApplicationContext context: Context,
         tokenManager: TokenManager,
         tokenRefreshAuthenticator: TokenRefreshAuthenticator,
     ): OkHttpClient {
@@ -58,10 +60,19 @@ object AppModule {
             builder.addInterceptor(loggingInterceptor)
         }
 
+        val deviceId = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
+            ?.trim()
+            .orEmpty()
+            .filter { it.isLetterOrDigit() || it == '.' || it == '_' || it == ':' || it == '-' }
+            .take(64)
+
         return builder
             .addInterceptor { chain ->
                 val originalRequest = chain.request()
                 val requestBuilder = originalRequest.newBuilder()
+                if (deviceId.isNotEmpty()) {
+                    requestBuilder.header("X-Device-Id", deviceId)
+                }
 
                 // Токен в памяти — без runBlocking на каждый HTTP-запрос.
                 if (originalRequest.header("Authorization") == null) {

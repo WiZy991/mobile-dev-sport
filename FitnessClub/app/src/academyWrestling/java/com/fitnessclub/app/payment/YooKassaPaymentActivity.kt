@@ -15,8 +15,8 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.activity.viewModels
 import androidx.fragment.app.FragmentActivity
-import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.lifecycleScope
@@ -29,6 +29,7 @@ import com.fitnessclub.app.ui.theme.FitnessClubTheme
 import com.fitnessclub.app.ui.theme.Primary
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -42,7 +43,7 @@ import java.math.BigDecimal
 import java.util.Currency
 import java.util.Locale
 
-private sealed class YooKassaStep {
+internal sealed class YooKassaStep {
     data object Idle : YooKassaStep()
     data class Confirm(val url: String) : YooKassaStep()
     data object Finished : YooKassaStep()
@@ -55,7 +56,7 @@ class YooKassaPaymentViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val _step = MutableStateFlow<YooKassaStep>(YooKassaStep.Idle)
-    val step = _step.asStateFlow()
+    internal val step = _step.asStateFlow()
 
     var confirmationLaunched: Boolean = false
 
@@ -186,7 +187,6 @@ class YooKassaPaymentActivity : FragmentActivity() {
                 PaymentMethodType.BANK_CARD,
                 PaymentMethodType.SBERBANK,
                 PaymentMethodType.SBP,
-                PaymentMethodType.YOO_MONEY,
             ),
             userPhoneNumber = normalizeRuPhone(intent.getStringExtra(YooKassaPaymentContract.EXTRA_PHONE)),
         )

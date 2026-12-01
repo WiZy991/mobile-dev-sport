@@ -25,11 +25,21 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 private const val INVALID_CREDENTIALS_MESSAGE = "Неверный логин или пароль"
+
+/** Пауза, если сервер ещё не прислал sent_count: 30 с, 90 с, 2 мин, после пятой — час. */
+internal fun otpResendWaitSeconds(sentCount: Int): Int = when (sentCount) {
+    1 -> 30
+    2 -> 90
+    3, 4 -> 120
+    else -> 3600
+}
 
 @HiltViewModel
 class LoginViewModel @Inject constructor(
@@ -481,15 +491,6 @@ class LoginViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(phoneError = "Введите полный номер телефона")
             return
         }
-        if (Brand.smartCaptchaEnabled) {
-            captchaTokenSent = null
-            _uiState.value = _uiState.value.copy(
-                showSmartCaptcha = true,
-                error = null,
-                phoneError = null,
-            )
-            return
-        }
         sendOtp(smartCaptchaToken = null)
     }
 
@@ -520,13 +521,11 @@ class LoginViewModel @Inject constructor(
                     if (BuildConfig.DEBUG && !r.data.devCode.isNullOrBlank()) {
                         android.util.Log.d("LoginOtp", "dev_code=${r.data.devCode}")
                     }
-                    val attempt = _uiState.value.otpSendCount
-                    val fallback = if (attempt == 0) 20 else 45
-                    val server = r.data.resendAfterSec
-                    val waitSec = when {
-                        server >= 45 -> server
-                        attempt == 0 -> server.coerceAtLeast(20)
-                        else -> 45
+                    val sent = r.data.sentCount.takeIf { it > 0 } ?: (_uiState.value.otpSendCount + 1)
+                    val waitSec = if (r.data.sentCount > 0) {
+                        r.data.resendAfterSec.coerceAtLeast(1)
+                    } else {
+                        otpResendWaitSeconds(sent)
                     }
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
@@ -535,20 +534,29 @@ class LoginViewModel @Inject constructor(
                         otpInstruction = r.data.instruction,
                         otpDeeplink = r.data.deeplink,
                         otpDevCode = null,
-                        otpSendCount = attempt + 1,
-                        resendSecondsLeft = waitSec.coerceAtLeast(fallback),
+                        otpSendCount = sent,
+                        resendSecondsLeft = waitSec,
                         otpCode = "",
+                        error = null,
                     )
                     tickResend()
                 }
                 is ApiResult.Error -> {
                     val needCaptcha = r.authCode == "smart_captcha_required" ||
                         r.authCode == "smart_captcha_failed"
+                    if (needCaptcha) captchaTokenSent = null
+                    val locked = r.authCode == "otp_rate_limited"
+                    val tooSoon = r.authCode == "otp_too_soon"
+                    val wait = r.retryAfterSec?.takeIf { it > 0 }
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
-                        error = r.message,
+                        error = if (needCaptcha || locked || (tooSoon && wait != null)) null else r.message,
                         showSmartCaptcha = needCaptcha && Brand.smartCaptchaEnabled,
+                        otpStep = if (locked || tooSoon) LoginOtpStep.CODE else _uiState.value.otpStep,
+                        otpSendCount = if (locked) maxOf(_uiState.value.otpSendCount, 5) else _uiState.value.otpSendCount,
+                        resendSecondsLeft = if ((locked || tooSoon) && wait != null) wait else _uiState.value.resendSecondsLeft,
                     )
+                    if ((locked || tooSoon) && wait != null) tickResend()
                 }
                 is ApiResult.Loading -> Unit
             }
@@ -602,10 +610,23 @@ class LoginViewModel @Inject constructor(
         )
     }
 
+    fun openOtherLoginMethods() {
+        _uiState.value = _uiState.value.copy(
+            otpStep = LoginOtpStep.PHONE,
+            showEmailLogin = true,
+            otpCode = "",
+            otpError = null,
+            error = null,
+        )
+    }
+
+    private var resendJob: Job? = null
+
     private fun tickResend() {
-        viewModelScope.launch {
+        resendJob?.cancel()
+        resendJob = viewModelScope.launch {
             while (_uiState.value.resendSecondsLeft > 0) {
-                kotlinx.coroutines.delay(1000)
+                delay(1000)
                 _uiState.update { it.copy(resendSecondsLeft = (it.resendSecondsLeft - 1).coerceAtLeast(0)) }
             }
         }

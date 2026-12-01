@@ -86,6 +86,15 @@ fun startOnlinePayment(
     onAlfaOpened: () -> Unit,
     onError: (String) -> Unit,
 ) {
+    if (Brand.usesYooKassa && payment.provider != "yookassa") {
+        onError(
+            "Сервер всё ещё создаёт оплату Альфа-Банка, поэтому открывается Доброзал. " +
+                "В каталоге бэкенда выполните docker compose up -d --build --no-deps app. " +
+                "Без --build в контейнер не попадает код ЮKassa.",
+        )
+        return
+    }
+
     if (payment.provider == "yookassa") {
         Brand.yooKassaSetupError()?.let {
             onError(it)

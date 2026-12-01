@@ -80,6 +80,100 @@ import com.fitnessclub.app.data.config.Brand
 import com.fitnessclub.app.ui.components.BrandHeader
 import kotlin.math.roundToInt
 
+@Composable
+private fun OtpResendBlock(
+    sentCount: Int,
+    secondsLeft: Int,
+    loading: Boolean,
+    supportPhone: String?,
+    supportEmail: String?,
+    onResend: () -> Unit,
+    onOtherMethod: () -> Unit,
+) {
+    val context = LocalContext.current
+    val hourLocked = sentCount >= 5 && secondsLeft > 0
+    val showSmsHint = sentCount in 3..4 || hourLocked
+    val ready = secondsLeft <= 0 && !loading && !hourLocked
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+        if (showSmsHint && !hourLocked) {
+            Text(
+                text = "Пожалуйста, проверьте, что ваше устройство может получать SMS-сообщения",
+                color = LoginSurfaceWhite.copy(0.92f),
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(4.dp))
+        }
+        if (hourLocked) {
+            Text(
+                text = "За час можно отправить не больше пяти SMS. Попробуйте через ${otpWaitLabel(secondsLeft)}.",
+                color = LoginSurfaceWhite,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Войдите другим способом, напишите в поддержку или подождите.",
+                color = LoginSurfaceWhite.copy(0.9f),
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+            )
+        } else if (secondsLeft > 0) {
+            Text(
+                text = "Отправить повторно через ${otpWaitLabel(secondsLeft)}",
+                color = LoginSurfaceWhite.copy(0.85f),
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+            )
+        } else {
+            TextButton(onClick = onResend, enabled = ready) {
+                Text(
+                    if (sentCount <= 1) "Отправить СМС" else "Отправить СМС повторно",
+                    color = LoginSurfaceWhite,
+                    textDecoration = TextDecoration.Underline,
+                )
+            }
+        }
+        if (sentCount >= 3) {
+            TextButton(onClick = onOtherMethod) {
+                Text(
+                    "или попробуйте вход другим методом",
+                    color = LoginSurfaceWhite,
+                    textDecoration = TextDecoration.Underline,
+                )
+            }
+        }
+        if (hourLocked && (!supportPhone.isNullOrBlank() || !supportEmail.isNullOrBlank())) {
+            TextButton(onClick = {
+                val intent = if (!supportPhone.isNullOrBlank()) {
+                    Intent(Intent.ACTION_DIAL, Uri.parse("tel:${supportPhone.filter { it.isDigit() || it == '+' }}"))
+                } else {
+                    Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$supportEmail"))
+                }
+                runCatching { context.startActivity(intent) }
+            }) {
+                Text(
+                    "Связаться с поддержкой",
+                    color = LoginSurfaceWhite,
+                    textDecoration = TextDecoration.Underline,
+                )
+            }
+        }
+    }
+}
+
+private fun otpWaitLabel(seconds: Int): String {
+    val s = seconds.coerceAtLeast(0)
+    val sec = s % 60
+    val min = (s / 60) % 60
+    val hour = s / 3600
+    return when {
+        hour > 0 -> "$hour ч ${min.toString().padStart(2, '0')} мин"
+        min > 0 -> "$min мин ${sec.toString().padStart(2, '0')} сек"
+        else -> "$sec сек"
+    }
+}
+
 /** Фон входа в духе макета (терракота). */
 private val LoginBackground = Color(0xFFD35400)
 private val LoginSurfaceWhite = Color.White
@@ -157,14 +251,6 @@ fun LoginScreen(
                 viewModel.handleSberDeepLink(uri)
             },
             onDismiss = { sberAuthorizeUrl = null },
-        )
-    }
-
-    if (uiState.showSmartCaptcha && Brand.smartCaptchaEnabled) {
-        SmartCaptchaDialog(
-            siteKey = Brand.smartCaptchaSiteKey,
-            onToken = { viewModel.onSmartCaptchaToken(it) },
-            onDismiss = { viewModel.dismissSmartCaptcha() },
         )
     }
 
@@ -292,17 +378,15 @@ fun LoginScreen(
                     )
                 }
                 Spacer(Modifier.height(8.dp))
-                TextButton(
-                    onClick = { viewModel.requestOtp() },
-                    enabled = uiState.resendSecondsLeft == 0 && !uiState.isLoading,
-                ) {
-                    Text(
-                        if (uiState.resendSecondsLeft > 0) "Отправить повторно (${uiState.resendSecondsLeft})"
-                        else "Отправить повторно",
-                        color = LoginSurfaceWhite.copy(if (uiState.resendSecondsLeft == 0) 1f else 0.5f),
-                        textDecoration = TextDecoration.Underline,
-                    )
-                }
+                OtpResendBlock(
+                    sentCount = uiState.otpSendCount,
+                    secondsLeft = uiState.resendSecondsLeft,
+                    loading = uiState.isLoading,
+                    supportPhone = uiState.supportPhone,
+                    supportEmail = uiState.supportEmail,
+                    onResend = { viewModel.requestOtp() },
+                    onOtherMethod = { viewModel.openOtherLoginMethods() },
+                )
                 TextButton(onClick = { viewModel.backToPhoneStep() }) {
                     Text(
                         "Назад",
@@ -553,6 +637,13 @@ fun LoginScreen(
             }
 
             Spacer(Modifier.height(24.dp))
+        }
+        if (uiState.showSmartCaptcha && Brand.smartCaptchaEnabled) {
+            SmartCaptchaDialog(
+                siteKey = Brand.smartCaptchaSiteKey,
+                onToken = { viewModel.onSmartCaptchaToken(it) },
+                onDismiss = { viewModel.dismissSmartCaptcha() },
+            )
         }
         SnackbarHost(
             hostState = snackbarHostState,

@@ -53,16 +53,16 @@ final class YandexSmartCaptchaVerifier
                 'timeout' => 3,
             ]);
 
-            // В примере ЛК: при HTTP ≠ 200 — пропускаем (не блокируем из‑за сбоя сервиса).
+            // Капча требуется только подозрительным запросам. Сбой Яндекса их не пропускает.
             if ($response->getStatusCode() !== 200) {
-                return true;
+                return false;
             }
 
             $data = $response->toArray(false);
 
             return ($data['status'] ?? '') === 'ok';
         } catch (\Throwable) {
-            return true;
+            return false;
         }
     }
 }

@@ -150,7 +150,7 @@ fun HelpScreen(
                 DropdownMenu(
                     expanded = uiState.categoryMenuExpanded,
                     onDismissRequest = { viewModel.setCategoryMenuExpanded(false) },
-                    modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true)
+                    modifier = Modifier.exposedDropdownSize()
                 ) {
                     SupportCategories.options.forEach { (api, label) ->
                         DropdownMenuItem(

@@ -14,8 +14,6 @@ final class PhoneOtpService
 {
     private const TTL_SECONDS = 300;
     private const MAX_ATTEMPTS = 5;
-    private const RESEND_SECONDS_FIRST = 20;
-    private const RESEND_SECONDS_NEXT = 45;
     private const HOUR_LIMIT = 5;
     private const TICKET_TTL_SECONDS = 1800;
 
@@ -320,22 +318,50 @@ final class PhoneOtpService
     }
 
     /** Сколько секунд клиент должен ждать до следующей отправки после этого запроса. */
-    private function resendAfterForResponse(int $priorCount): int
+    /**
+     * Пауза после успешной отправки.
+     * 1-я — 30 с, 2-я — 90 с, 3-я и 4-я — 120 с, 5-я — до конца часового окна.
+     */
+    private function resendAfterForResponse(string $phone, int $priorCount): int
     {
-        return $priorCount >= 1 ? self::RESEND_SECONDS_NEXT : self::RESEND_SECONDS_FIRST;
+        $sent = $priorCount + 1;
+        if ($sent >= self::HOUR_LIMIT) {
+            return $this->secondsUntilHourSlotFrees($phone);
+        }
+
+        return $this->minIntervalBeforeNextRequest($sent);
     }
 
+    /** Сколько секунд должно пройти после предыдущей SMS, если в этом часе уже $priorCount отправок. */
     private function minIntervalBeforeNextRequest(int $priorCount): int
     {
-        if ($priorCount <= 0) {
-            return 0;
-        }
-        if ($priorCount === 1) {
-            return self::RESEND_SECONDS_FIRST;
+        return match ($priorCount) {
+            0 => 0,
+            1 => 30,
+            2 => 90,
+            default => 120,
+        };
+    }
+
+    private function secondsUntilHourSlotFrees(string $phone): int
+    {
+        $sinceHour = new \DateTimeImmutable('-1 hour');
+        $oldest = $this->em->createQueryBuilder()
+            ->select('c')
+            ->from(PhoneOtpChallenge::class, 'c')
+            ->where('c.phone = :phone')
+            ->andWhere('c.createdAt >= :since')
+            ->orderBy('c.createdAt', 'ASC')
+            ->setParameter('phone', $phone)
+            ->setParameter('since', $sinceHour)
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+        if (!$oldest instanceof PhoneOtpChallenge) {
+            return 3600;
         }
 
-        return self::RESEND_SECONDS_NEXT;
-    }
+        return max(1, $oldest->getCreatedAt()->getTimestamp() + 3600 - time());
 
     /** @return int число challenge за последний час до этой отправки */
     private function assertRateLimit(string $phone): int
@@ -352,6 +378,7 @@ final class PhoneOtpService
             ->getSingleScalarResult();
         if ($countHour >= self::HOUR_LIMIT) {
             throw new \DomainException('otp_rate_limited');
+            throw new OtpCooldownException('otp_rate_limited', $this->secondsUntilHourSlotFrees($phone));
         }
 
         $minInterval = $this->minIntervalBeforeNextRequest($countHour);
@@ -368,8 +395,7 @@ final class PhoneOtpService
             if ($latest instanceof PhoneOtpChallenge) {
                 $elapsed = time() - $latest->getCreatedAt()->getTimestamp();
                 if ($elapsed < $minInterval) {
-                    throw new \DomainException('otp_too_soon');
-                }
+                    throw new OtpCooldownException('otp_too_soon', $minInterval - $elapsed);
             }
         }
 

@@ -32,6 +32,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import com.google.gson.annotations.SerializedName
 import retrofit2.Response
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -40,6 +41,7 @@ private data class ApiJsonError(
     val error: String? = null,
     val message: String? = null,
     val code: String? = null,
+    @SerializedName("retry_after_sec") val retryAfterSec: Int? = null,
     val captcha: CaptchaPayload? = null,
 )
 
@@ -292,6 +294,7 @@ class AuthRepository @Inject constructor(
                     parsed.authCode,
                     parsed.captchaId,
                     parsed.captchaQuestion,
+                    parsed.retryAfterSec,
                 )
             }
         } catch (e: Exception) {
@@ -707,6 +710,7 @@ class AuthRepository @Inject constructor(
         val authCode: String?,
         val captchaId: String? = null,
         val captchaQuestion: String? = null,
+        val retryAfterSec: Int? = null,
     )
 
     private fun errorFrom(response: Response<*>, fallback: String): ApiResult.Error {
@@ -742,6 +746,7 @@ class AuthRepository @Inject constructor(
             authCode = authCode,
             captchaId = parsed?.captcha?.id?.trim()?.takeIf { it.isNotEmpty() },
             captchaQuestion = parsed?.captcha?.question?.trim()?.takeIf { it.isNotEmpty() },
+            retryAfterSec = parsed?.retryAfterSec?.takeIf { it > 0 },
         )
     }
 
@@ -785,8 +790,7 @@ class AuthRepository @Inject constructor(
             "channel_unavailable",
             "channel_undeliverable",
             "channel_failed",
-            "invalid_channel",
-            "server_error" ->
+            "invalid_channel" ->
                 return "Не удалось отправить код. Используйте другие варианты входа."
             "captcha_required" ->
                 return text.ifBlank { "Подтвердите, что вы не робот — ответьте на простой пример." }

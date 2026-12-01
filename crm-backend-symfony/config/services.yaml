@@ -250,6 +250,10 @@ services:
         arguments:
             $cache: '@cache.app'
 
+    App\Service\Auth\SmartCaptchaGate:
+        arguments:
+            $cache: '@cache.app'
+
     App\Service\Notification\ClientEmailNotifier:
         arguments:
             $mailFrom: '%env(default:mail_from_default:MAIL_FROM)%'

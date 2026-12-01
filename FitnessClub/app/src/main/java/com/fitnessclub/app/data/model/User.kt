@@ -235,7 +235,8 @@ data class OtpRequestBody(
 data class OtpRequestResponse(
     @SerializedName("ok") val ok: Boolean = false,
     @SerializedName("channel") val channel: String? = null,
-    @SerializedName("resend_after_sec") val resendAfterSec: Int = 20,
+    @SerializedName("resend_after_sec") val resendAfterSec: Int = 30,
+    @SerializedName("sent_count") val sentCount: Int = 0,
     @SerializedName("ttl_sec") val ttlSec: Int = 300,
     @SerializedName("deeplink") val deeplink: String? = null,
     @SerializedName("instruction") val instruction: String? = null,

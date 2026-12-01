@@ -36,8 +36,8 @@ android {
         applicationId = "ru.worldcashfit.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 46
-        versionName = "1.3.7"
+        versionCode = 48
+        versionName = "1.3.8"
 
         multiDexEnabled = true
         multiDexKeepProguard = file("multidex-config.pro")
@@ -163,6 +163,8 @@ android {
 
     kotlinOptions {
         jvmTarget = "11"
+        // ЮKassa 8.4 тянет retrofit 2.12 и play-services, собранные Kotlin 2.1.
+        freeCompilerArgs += listOf("-Xskip-metadata-version-check")
     }
 
     buildFeatures {
@@ -188,6 +190,7 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.6.2")
     implementation("androidx.activity:activity-compose:1.8.2")
+    implementation("androidx.activity:activity-ktx:1.8.2")
 
     // Compose BOM
     implementation(platform("androidx.compose:compose-bom:2024.02.00"))
