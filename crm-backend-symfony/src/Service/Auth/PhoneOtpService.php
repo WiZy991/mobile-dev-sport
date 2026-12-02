@@ -103,7 +103,8 @@ final class PhoneOtpService
         $payload = [
             'ok' => true,
             'channel' => $channel,
-            'resend_after_sec' => $this->resendAfterForResponse($priorCount),
+            'resend_after_sec' => $this->resendAfterForResponse($phone, $priorCount),
+            'sent_count' => $priorCount + 1,
             'ttl_sec' => self::TTL_SECONDS,
             'instruction' => $delivery->instruction
                 ?? 'Код отправлен в SMS на ваш номер телефона',
