@@ -33,8 +33,7 @@ import com.fitnessclub.app.payment.rememberYooKassaPaymentLauncher
 import com.fitnessclub.app.payment.startOnlinePayment
 import com.fitnessclub.app.ui.screens.legal.LegalPdfScreen
 import com.fitnessclub.app.ui.screens.subscriptions.ClubPurchaseConsentDialog
-import com.fitnessclub.app.ui.screens.subscriptions.PurchasePassportDialog
-import com.fitnessclub.app.ui.screens.subscriptions.PurchasePassportGate
+import com.fitnessclub.app.ui.screens.subscriptions.ResumePurchaseAfterContract
 import com.fitnessclub.app.ui.screens.subscriptions.SubscriptionPurchaseConfirmDialog
 import com.fitnessclub.app.ui.theme.*
 import kotlinx.coroutines.launch
@@ -65,13 +64,13 @@ fun ShopScreen(
     onNavigateToPayment: (paymentId: Int) -> Unit = {},
     onOpenLegalDocument: (LegalDocumentType) -> Unit = {},
     onOpenLegalPdf: (LegalPdfAsset) -> Unit = {},
+    onNavigateToContractData: () -> Unit = {},
+    consumeContractSaved: () -> Boolean = { false },
     viewModel: ShopViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val selectedCategory = uiState.selectedCategory
     var showPurchasePlan by remember { mutableStateOf<SubscriptionPlan?>(null) }
-    var showPassportGate by remember { mutableStateOf<PurchasePassportGate?>(null) }
-    var passportFormError by remember { mutableStateOf<String?>(null) }
     var showLegalConsentForPlan by remember { mutableStateOf<SubscriptionPlan?>(null) }
     var purchaseError by remember { mutableStateOf<String?>(null) }
     var pdfOverlay by remember { mutableStateOf<LegalPdfAsset?>(null) }
@@ -82,6 +81,13 @@ fun ShopScreen(
     val yooKassaLauncher = rememberYooKassaPaymentLauncher(
         onFinished = onNavigateToPayment,
         onError = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+    )
+
+    ResumePurchaseAfterContract(
+        consumeSaved = consumeContractSaved,
+        takePlan = viewModel::takeResumePlan,
+        dropPlan = viewModel::dropResumePlan,
+        onResume = { showLegalConsentForPlan = it },
     )
     
     LaunchedEffect(uiState.purchaseMessage, uiState.error) {
@@ -204,7 +210,7 @@ fun ShopScreen(
         }
     }
 
-    if (pdfOverlay == null && showLegalConsentForPlan == null && showPassportGate == null) {
+    if (pdfOverlay == null && showLegalConsentForPlan == null) {
         showPurchasePlan?.let { plan ->
             val listPrice = plan.originalPrice?.takeIf { it > plan.price }
             SubscriptionPurchaseConfirmDialog(
@@ -227,8 +233,8 @@ fun ShopScreen(
                         plan = plan,
                         onReadyForConsent = { showLegalConsentForPlan = it },
                         onNeedPassport = {
-                            passportFormError = null
-                            showPassportGate = it
+                            viewModel.armResumeAfterContract(it)
+                            onNavigateToContractData()
                         },
                         onError = { msg ->
                             purchaseError = msg
@@ -237,36 +243,6 @@ fun ShopScreen(
                         },
                     )
                 },
-            )
-        }
-    }
-
-    if (pdfOverlay == null && showLegalConsentForPlan == null) {
-        showPassportGate?.let { gate ->
-            PurchasePassportDialog(
-                gate = gate,
-                isLoading = uiState.isSavingPassport,
-                error = passportFormError,
-                onDismiss = {
-                    if (!uiState.isSavingPassport) {
-                        showPassportGate = null
-                        passportFormError = null
-                    }
-                },
-                onConfirm = { result ->
-                    passportFormError = null
-                    viewModel.savePassportThenContinue(
-                        result = result,
-                        onSaved = {
-                            showLegalConsentForPlan = gate.plan
-                        },
-                        onError = { msg -> passportFormError = msg },
-                    )
-                },
-                onResendEmail = { viewModel.resendPurchaseEmail() },
-                isResendingEmail = uiState.isResendingEmail,
-                emailResendMessage = uiState.emailResendMessage,
-                onConsumeEmailResendMessage = { viewModel.consumeEmailResendMessage() },
             )
         }
     }
@@ -286,7 +262,6 @@ fun ShopScreen(
                         plan = plan,
                         onPaymentRequired = { payment ->
                             showLegalConsentForPlan = null
-                            showPassportGate = null
                             showPurchasePlan = null
                             startOnlinePayment(
                                 context = context,
@@ -305,9 +280,10 @@ fun ShopScreen(
                             scope.launch { snackbarHostState.showSnackbar(message) }
                             openExternalUrl(context, url)
                         },
-                        onPassportRequired = { msg ->
+                        onPassportRequired = {
                             showLegalConsentForPlan = null
-                            passportFormError = msg
+                            viewModel.armResumeAfterContract(plan)
+                            onNavigateToContractData()
                         },
                         onEmailUnverified = { msg ->
                             scope.launch { snackbarHostState.showSnackbar(msg) }

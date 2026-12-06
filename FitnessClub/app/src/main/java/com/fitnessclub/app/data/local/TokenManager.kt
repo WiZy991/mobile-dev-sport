@@ -27,7 +27,7 @@ private val Context.authSessionPrefs by preferencesDataStore(name = "auth_sessio
 
 /**
  * Токены в памяти для быстрых HTTP-заголовков и на диске для автологина после рестарта.
- * Refresh на сервере без срока жизни (пока не logout / смена сессии); access ~1 ч — обновляем при старте.
+ * Сервер не обнуляет сессию по времени. Сброс — только «Выйти» или удаление приложения.
  */
 @Singleton
 class TokenManager @Inject constructor(

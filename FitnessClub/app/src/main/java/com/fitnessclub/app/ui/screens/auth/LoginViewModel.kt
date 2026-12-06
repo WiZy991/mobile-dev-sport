@@ -250,7 +250,7 @@ class LoginViewModel @Inject constructor(
                             biometricLoginConfigured = biometricLoginStore.shouldShowBiometricLoginButton(),
                             biometricHardwareReady = biometricLoginStore.canUseDeviceBiometric(),
                         )
-                        _events.emit(LoginEvent.Success(result.data))
+                        _events.emit(LoginEvent.Success(result.data, offerSavePassword = true))
                     }
                     is ApiResult.Error -> {
                         val hint = when {
@@ -674,6 +674,7 @@ sealed class LoginEvent {
     data class Success(
         val user: User,
         val welcomeMessage: String? = null,
+        val offerSavePassword: Boolean = false,
     ) : LoginEvent()
     data class OpenExternalUrl(val url: String) : LoginEvent()
     data object NeedPhoneRegistration : LoginEvent()

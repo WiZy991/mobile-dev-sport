@@ -16,8 +16,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Access живёт ~1 час. Пока приложение открыто, на 401 тихо обновляем пару через refresh
- * и повторяем запрос — без ошибки «Unauthorized» и без повторного логина.
+ * Если сервер отклонил access, тихо обновляем пару через refresh и повторяем запрос.
+ * Сессию стираем только когда сервер явно отклонил refresh.
  */
 @Singleton
 class TokenRefreshAuthenticator @Inject constructor(

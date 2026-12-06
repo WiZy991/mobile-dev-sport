@@ -252,6 +252,9 @@ fun MainScreen(
                     onNavigateToEditProfile = {
                         navController.navigate(Screen.EditProfile.route)
                     },
+                    onNavigateToContractData = {
+                        navController.navigate(Screen.ContractData.createRoute(false))
+                    },
                     onNavigateToDocuments = {
                         navController.navigate(Screen.Documents.route)
                     },

@@ -41,6 +41,7 @@ fun ProfileScreen(
     onNavigateToNotifications: () -> Unit = {},
     onNavigateToSettings: () -> Unit = {},
     onNavigateToEditProfile: () -> Unit = {},
+    onNavigateToContractData: () -> Unit = {},
     onNavigateToDocuments: () -> Unit = {},
     onNavigateToPurchaseHistory: () -> Unit = {},
     onNavigateToHelp: () -> Unit = {},
@@ -140,11 +141,22 @@ fun ProfileScreen(
                             )
                         }
                     }
+                    Text(
+                        text = "Контактные данные",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+                    )
                     UserInfoCard(
                         name = uiState.user?.name ?: "Загрузка...",
                         email = uiState.user?.email ?: "",
                         phone = uiState.user?.phone ?: "",
                         onEditClick = onNavigateToEditProfile
+                    )
+                    ContractDataEntry(
+                        filled = uiState.user?.isPassportCompleteForPurchase() == true,
+                        showWarning = uiState.user != null && uiState.user?.isPassportCompleteForPurchase() != true,
+                        onClick = onNavigateToContractData,
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     SwitchClubButton(
@@ -849,6 +861,43 @@ private fun SwitchClubButton(
                 imageVector = Icons.Default.ChevronRight,
                 contentDescription = null,
                 tint = Primary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ContractDataEntry(
+    filled: Boolean,
+    showWarning: Boolean,
+    onClick: () -> Unit,
+) {
+    Column(modifier = Modifier.padding(top = 16.dp)) {
+        Text(
+            text = "Данные для договора",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+        )
+        Button(
+            onClick = onClick,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Primary),
+        ) {
+            Text(
+                if (filled) "Посмотреть данные" else "Заполнить данные",
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        if (showWarning) {
+            Text(
+                text = "! Пожалуйста, заполните данные. Это необходимо для приобретения абонемента.",
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(start = 16.dp, top = 4.dp),
             )
         }
     }

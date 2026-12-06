@@ -5,7 +5,6 @@ import com.fitnessclub.app.data.api.userMessage
 import androidx.lifecycle.viewModelScope
 import com.fitnessclub.app.data.api.ApiResult
 import com.fitnessclub.app.data.model.SubscriptionPlan
-import com.fitnessclub.app.data.model.User
 import com.fitnessclub.app.data.repository.AuthRepository
 import com.fitnessclub.app.data.repository.ClubRepository
 import com.fitnessclub.app.data.repository.PurchaseSubscriptionOutcome
@@ -32,26 +31,8 @@ data class SubscriptionPlansUiState(
     val isApplyingPromo: Boolean = false,
     val purchaseSuccess: Boolean = false,
     val clubPurchaseContext: ClubPurchaseContext = ClubPurchaseContext(clubName = "Ваш клуб"),
-    val isSavingPassport: Boolean = false,
     val isResendingEmail: Boolean = false,
     val emailResendMessage: String? = null,
-)
-
-/** Состояние шага сверки профиля перед согласием/оплатой. */
-data class PurchasePassportGate(
-    val plan: SubscriptionPlan,
-    val isReview: Boolean,
-    val name: String,
-    val email: String,
-    val emailVerified: Boolean,
-    val phone: String,
-    val needDateOfBirth: Boolean,
-    val initialDobDisplay: String,
-    val series: String = "",
-    val number: String = "",
-    val issuedBy: String = "",
-    val issueDateDisplay: String = "",
-    val registrationAddress: String = "",
 )
 
 @HiltViewModel
@@ -190,11 +171,27 @@ class SubscriptionPlansViewModel @Inject constructor(
         return if (final < catalog) catalog else null
     }
 
-    /** После подтверждения цены: сверка профиля → согласие с документами → Альфа. */
+    private var resumePlan: SubscriptionPlan? = null
+
+    fun armResumeAfterContract(plan: SubscriptionPlan) {
+        resumePlan = plan
+    }
+
+    fun takeResumePlan(): SubscriptionPlan? {
+        val plan = resumePlan
+        resumePlan = null
+        return plan
+    }
+
+    fun dropResumePlan() {
+        resumePlan = null
+    }
+
+    /** После подтверждения цены: данные для договора уже есть — сразу согласие, иначе анкета. */
     fun beginPurchaseAfterPriceConfirm(
         plan: SubscriptionPlan,
         onReadyForConsent: (SubscriptionPlan) -> Unit,
-        onNeedPassport: (PurchasePassportGate) -> Unit,
+        onNeedPassport: (SubscriptionPlan) -> Unit,
         onError: (String) -> Unit,
     ) {
         viewModelScope.launch {
@@ -204,7 +201,11 @@ class SubscriptionPlansViewModel @Inject constructor(
                 onError("Профиль не загружен. Войдите снова.")
                 return@launch
             }
-            onNeedPassport(user.toPurchaseProfileGate(plan))
+            if (user.isPassportCompleteForPurchase()) {
+                onReadyForConsent(plan)
+            } else {
+                onNeedPassport(plan)
+            }
         }
     }
 
@@ -228,39 +229,6 @@ class SubscriptionPlansViewModel @Inject constructor(
                 }
                 is ApiResult.Error -> {
                     _uiState.update { it.copy(isResendingEmail = false, emailResendMessage = r.message) }
-                }
-                is ApiResult.Loading -> Unit
-            }
-        }
-    }
-
-    fun savePassportThenContinue(
-        result: PurchasePassportResult,
-        onSaved: () -> Unit,
-        onError: (String) -> Unit,
-    ) {
-        if (_uiState.value.isSavingPassport) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isSavingPassport = true) }
-            when (
-                val saved = authRepository.savePassportForPurchase(
-                    series = result.series,
-                    number = result.number,
-                    issuedBy = result.issuedBy,
-                    issueDateIso = result.issueDateIso,
-                    registrationAddress = result.registrationAddress,
-                    dateOfBirthIso = result.dateOfBirthIso,
-                    name = result.name,
-                    email = result.email,
-                )
-            ) {
-                is ApiResult.Success -> {
-                    _uiState.update { it.copy(isSavingPassport = false) }
-                    onSaved()
-                }
-                is ApiResult.Error -> {
-                    _uiState.update { it.copy(isSavingPassport = false) }
-                    onError(saved.message ?: "Не удалось сохранить паспортные данные")
                 }
                 is ApiResult.Loading -> Unit
             }
@@ -330,36 +298,4 @@ class SubscriptionPlansViewModel @Inject constructor(
             }
         }
     }
-}
-
-private fun isoDateToDisplay(iso: String?): String {
-    if (iso.isNullOrBlank()) return ""
-    return try {
-        val d = java.time.LocalDate.parse(iso.take(10))
-        d.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy"))
-    } catch (_: Exception) {
-        iso
-    }
-}
-
-internal fun User.toPurchaseProfileGate(
-    plan: SubscriptionPlan,
-): PurchasePassportGate {
-    val passportComplete = isPassportCompleteForPurchase()
-    val review = passportComplete && name.isNotBlank() && email.isNotBlank()
-    return PurchasePassportGate(
-        plan = plan,
-        isReview = review,
-        name = name,
-        email = email,
-        emailVerified = emailVerified,
-        phone = phone,
-        needDateOfBirth = dateOfBirth.isNullOrBlank(),
-        initialDobDisplay = isoDateToDisplay(dateOfBirth),
-        series = passportSeries.orEmpty(),
-        number = passportNumber.orEmpty(),
-        issuedBy = passportIssuedBy.orEmpty(),
-        issueDateDisplay = isoDateToDisplay(passportIssueDate),
-        registrationAddress = registrationAddress.orEmpty(),
-    )
 }

@@ -211,6 +211,7 @@ fun LoginScreen(
         viewModel.events.collect { event ->
             when (event) {
                 is LoginEvent.Success -> {
+                    if (event.offerSavePassword) context.commitCredentialAutofill()
                     event.welcomeMessage?.let { msg ->
                         snackbarHostState.showSnackbar(msg)
                     }
@@ -419,6 +420,7 @@ fun LoginScreen(
                 error = uiState.emailError,
                 keyboardType = KeyboardType.Email,
                 imeAction = ImeAction.Next,
+                credential = CredentialKind.Username,
                 onImeAction = { focusManager.moveFocus(FocusDirection.Down) },
                 leading = {
                     Icon(Icons.Default.Email, contentDescription = null, tint = LoginBackground)
@@ -432,6 +434,7 @@ fun LoginScreen(
                 error = uiState.passwordError,
                 keyboardType = KeyboardType.Password,
                 imeAction = ImeAction.Done,
+                credential = CredentialKind.Password,
                 onImeAction = {
                     focusManager.clearFocus()
                     viewModel.login()
@@ -751,12 +754,21 @@ private fun LoginCredentialField(
     leading: @Composable (() -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null,
     visualTransformation: VisualTransformation = VisualTransformation.None,
+    credential: CredentialKind? = null,
 ) {
     Column(Modifier.fillMaxWidth()) {
         TextField(
             value = value,
             onValueChange = onValueChange,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (credential != null) {
+                        Modifier.credentialAutofill(credential, value, onValueChange)
+                    } else {
+                        Modifier
+                    },
+                ),
             label = { Text(label) },
             leadingIcon = leading,
             trailingIcon = trailing,

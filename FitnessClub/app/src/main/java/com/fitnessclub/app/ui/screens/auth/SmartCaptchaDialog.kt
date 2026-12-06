@@ -14,8 +14,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,12 +22,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -47,8 +46,9 @@ import androidx.compose.ui.zIndex
 import com.fitnessclub.app.BuildConfig
 
 /**
- * Невидимая SmartCaptcha: проверка идёт без кнопки «Я не робот».
- * Карточка появляется только если Яндекс показал задание (challenge-visible).
+ * Невидимая SmartCaptcha: без кнопки «Я не робот».
+ * Пока Яндекс не открыл задание, WebView уведён за экран.
+ * Когда задание есть — на экране только оно и одна строка, без своей карточки.
  * https://yandex.cloud/ru/docs/smartcaptcha/concepts/invisible-captcha
  */
 @SuppressLint("SetJavaScriptEnabled")
@@ -59,12 +59,23 @@ fun SmartCaptchaDialog(
     onDismiss: () -> Unit,
 ) {
     var revealed by remember { mutableStateOf(false) }
+    var gotToken by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf<String?>(null) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val bridge = remember {
         SmartCaptchaJsBridge(
-            onToken = { token -> mainHandler.post { onToken(token) } },
+            onToken = { token ->
+                mainHandler.post {
+                    gotToken = true
+                    onToken(token)
+                }
+            },
             onChallengeVisible = { mainHandler.post { revealed = true } },
+            onChallengeHidden = {
+                mainHandler.post {
+                    if (!gotToken) onDismiss()
+                }
+            },
             onFailed = {
                 mainHandler.post {
                     loadError = VPN_CAPTCHA_ERROR
@@ -89,7 +100,12 @@ fun SmartCaptchaDialog(
 
     Box(
         modifier = if (revealed) {
-            Modifier.fillMaxSize().zIndex(2f)
+            Modifier
+                .fillMaxSize()
+                .zIndex(2f)
+                .then(
+                    if (loadError != null) Modifier.background(Color(0xE61A1A1A)) else Modifier,
+                )
         } else {
             Modifier
                 .width(320.dp)
@@ -97,47 +113,13 @@ fun SmartCaptchaDialog(
                 .offset(y = (-4000).dp)
         },
     ) {
-        if (revealed) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.4f))
-                    .clickable(
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() },
-                        onClick = {},
-                    ),
-            )
-        }
-        Column(
-            modifier = if (revealed) {
-                Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = 28.dp)
-                    .fillMaxWidth()
-                    .background(Color.White, RoundedCornerShape(16.dp))
-            } else {
-                Modifier.fillMaxWidth()
+        AndroidView(
+            modifier = when {
+                loadError != null -> Modifier.width(1.dp).height(1.dp)
+                revealed -> Modifier.fillMaxSize().padding(top = 56.dp).statusBarsPadding()
+                else -> Modifier.fillMaxSize()
             },
-        ) {
-            if (revealed) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "Подтвердите, что код запрашиваете вы",
-                        modifier = Modifier.weight(1f).padding(top = 12.dp, bottom = 8.dp),
-                        textAlign = TextAlign.Start,
-                    )
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Закрыть")
-                    }
-                }
-            }
-            AndroidView(
-                modifier = Modifier.fillMaxWidth().height(280.dp),
-                factory = { context ->
+            factory = { context ->
                 WebView(context).apply {
                     setBackgroundColor(AndroidColor.TRANSPARENT)
                     layoutParams = ViewGroup.LayoutParams(
@@ -169,14 +151,43 @@ fun SmartCaptchaDialog(
                     loadDataWithBaseURL(base, invisibleCaptchaHtml(siteKey), "text/html", "UTF-8", null)
                 }
             },
-            )
-            loadError?.let { msg ->
+        )
+        if (revealed && loadError == null) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .background(Color.White)
+                    .statusBarsPadding()
+                    .padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Подтвердите, что код запрашиваете вы. Проверку выполняет Яндекс.",
+                    modifier = Modifier.weight(1f).padding(vertical = 10.dp),
+                    textAlign = TextAlign.Start,
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Default.Close, contentDescription = "Закрыть")
+                }
+            }
+        }
+        loadError?.let { msg ->
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 32.dp)
+                    .fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 Text(
                     text = msg,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    color = Color(0xFFB00020),
+                    color = Color.White,
                     textAlign = TextAlign.Center,
                 )
+                TextButton(onClick = onDismiss) {
+                    Text("Закрыть", color = Color.White)
+                }
             }
         }
     }
@@ -187,6 +198,7 @@ private const val VPN_CAPTCHA_ERROR = "Капча не запустилась. �
 class SmartCaptchaJsBridge(
     private val onToken: (String) -> Unit,
     private val onChallengeVisible: () -> Unit,
+    private val onChallengeHidden: () -> Unit,
     private val onFailed: () -> Unit,
 ) {
     @JavascriptInterface
@@ -197,6 +209,9 @@ class SmartCaptchaJsBridge(
 
     @JavascriptInterface
     fun onChallengeVisible() = onChallengeVisible.invoke()
+
+    @JavascriptInterface
+    fun onChallengeHidden() = onChallengeHidden.invoke()
 
     @JavascriptInterface
     fun onLoadFailed() = onFailed()
@@ -239,7 +254,13 @@ private fun invisibleCaptchaHtml(siteKey: String): String {
               window.smartCaptcha.subscribe(id, 'challenge-visible', function() {
                 if (window.NativeClient) window.NativeClient.onChallengeVisible();
               });
+              window.smartCaptcha.subscribe(id, 'challenge-hidden', function() {
+                if (window.NativeClient) window.NativeClient.onChallengeHidden();
+              });
               window.smartCaptcha.subscribe(id, 'network-error', function() {
+                if (window.NativeClient) window.NativeClient.onLoadFailed();
+              });
+              window.smartCaptcha.subscribe(id, 'javascript-error', function() {
                 if (window.NativeClient) window.NativeClient.onLoadFailed();
               });
               window.smartCaptcha.execute(id);

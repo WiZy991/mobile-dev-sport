@@ -5,12 +5,14 @@ namespace App\Service\Api;
 use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
 
-/** Выдача пары access/refresh для мобильного API. Access проверяется на каждом запросе. */
+/**
+ * Выдача пары access/refresh для мобильного API.
+ * Срок не ставим: сессия живёт, пока человек сам не выйдет или не снесёт приложение.
+ */
 final class MobileAuthTokenIssuer
 {
     public function __construct(
         private readonly EntityManagerInterface $em,
-        private readonly int $accessTokenTtlSeconds = 3600,
     ) {
     }
 
@@ -22,7 +24,7 @@ final class MobileAuthTokenIssuer
         $accessToken = bin2hex(random_bytes(32));
         $user
             ->setApiAccessToken($accessToken)
-            ->setApiAccessTokenExpiresAt(new \DateTimeImmutable('+' . $this->accessTokenTtlSeconds . ' seconds'));
+            ->setApiAccessTokenExpiresAt(null);
 
         if ($rotateRefresh || $user->getApiRefreshToken() === null || $user->getApiRefreshToken() === '') {
             $user->setApiRefreshToken(bin2hex(random_bytes(32)));

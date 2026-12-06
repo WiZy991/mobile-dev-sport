@@ -39,6 +39,7 @@ import com.fitnessclub.app.ui.screens.guestpass.GuestPassScreen
 import com.fitnessclub.app.ui.screens.main.MainScreen
 import com.fitnessclub.app.ui.screens.notifications.NotificationsScreen
 import com.fitnessclub.app.ui.screens.personal.PersonalTrainingScreen
+import com.fitnessclub.app.ui.screens.profile.ContractDataScreen
 import com.fitnessclub.app.ui.screens.profile.EditProfileScreen
 import com.fitnessclub.app.ui.screens.qrcode.QrCodeScreen
 import com.fitnessclub.app.ui.screens.referral.ReferralScreen
@@ -375,6 +376,10 @@ fun NavGraph(
                 onChangeClub = {
                     navController.navigate(Screen.SelectPreferredClub.route)
                 },
+                onNavigateToContractData = {
+                    navController.navigate(Screen.ContractData.createRoute(true))
+                },
+                consumeContractSaved = { navController.consumeContractDataSaved() },
             )
         }
 
@@ -417,6 +422,29 @@ fun NavGraph(
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateToChangePassword = {
                     navController.navigate(Screen.ChangePassword.route)
+                },
+            )
+        }
+
+        composable(
+            route = Screen.ContractData.route,
+            arguments = listOf(
+                navArgument("returnToPurchase") {
+                    type = NavType.BoolType
+                    defaultValue = false
+                }
+            ),
+        ) { entry ->
+            val returnToPurchase = entry.arguments?.getBoolean("returnToPurchase") == true
+            ContractDataScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onSaved = {
+                    if (returnToPurchase) {
+                        navController.previousBackStackEntry
+                            ?.savedStateHandle
+                            ?.set(Screen.ContractData.SAVED_RESULT_KEY, true)
+                        navController.popBackStack()
+                    }
                 },
             )
         }
@@ -515,6 +543,10 @@ fun NavGraph(
                     navController.navigate(Screen.LegalDocument.createRoute(type))
                 },
                 onOpenLegalPdf = openLegalPdf,
+                onNavigateToContractData = {
+                    navController.navigate(Screen.ContractData.createRoute(true))
+                },
+                consumeContractSaved = { navController.consumeContractDataSaved() },
             )
         }
         
@@ -603,4 +635,11 @@ fun NavGraph(
             )
         }
     }
+}
+
+private fun NavHostController.consumeContractDataSaved(): Boolean {
+    val handle = currentBackStackEntry?.savedStateHandle ?: return false
+    val saved = handle.get<Boolean>(Screen.ContractData.SAVED_RESULT_KEY) == true
+    if (saved) handle[Screen.ContractData.SAVED_RESULT_KEY] = false
+    return saved
 }

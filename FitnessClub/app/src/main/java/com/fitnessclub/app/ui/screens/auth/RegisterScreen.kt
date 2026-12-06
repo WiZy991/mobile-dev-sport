@@ -106,6 +106,7 @@ fun RegisterScreen(
     onNeedClubPick: () -> Unit = onChangeClub,
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val uriHandler = LocalUriHandler.current
     var passwordVisible by remember { mutableStateOf(false) }
@@ -122,7 +123,10 @@ fun RegisterScreen(
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
-                is RegisterEvent.Success -> onRegisterSuccess()
+                is RegisterEvent.Success -> {
+                    context.commitCredentialAutofill()
+                    onRegisterSuccess()
+                }
                 is RegisterEvent.NeedClubPick -> onNeedClubPick()
             }
         }
@@ -482,6 +486,7 @@ private fun RegisterPersonalStep(
             label = "E-mail *",
             error = uiState.fieldError(uiState.emailError),
             keyboardType = KeyboardType.Email,
+            credential = CredentialKind.NewUsername,
             imeAction = ImeAction.Done,
             onDone = { focusManager.clearFocus() },
         )
@@ -569,6 +574,7 @@ private fun RegisterAccountStep(
         onValueChange = viewModel::onPasswordChange,
         label = "Пароль *",
         error = uiState.fieldError(uiState.passwordError),
+        credential = CredentialKind.NewPassword,
         imeAction = ImeAction.Next,
         onNext = { focusManager.moveFocus(FocusDirection.Down) },
         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
@@ -587,6 +593,7 @@ private fun RegisterAccountStep(
         onValueChange = viewModel::onConfirmPasswordChange,
         label = "Подтвердите пароль *",
         error = uiState.fieldError(uiState.confirmPasswordError),
+        credential = CredentialKind.NewPassword,
         imeAction = ImeAction.Done,
         onDone = {
             focusManager.clearFocus()
@@ -744,14 +751,23 @@ private fun OrangeOutlineField(
     onNext: (() -> Unit)? = null,
     onDone: (() -> Unit)? = null,
     visualTransformation: VisualTransformation = VisualTransformation.None,
-    trailing: (@Composable () -> Unit)? = null
+    trailing: (@Composable () -> Unit)? = null,
+    credential: CredentialKind? = null,
 ) {
         TextField(
             value = value,
             onValueChange = onValueChange,
             textStyle = orangeRegisterInputTextStyle(),
             label = { Text(label, color = Color.White.copy(0.78f)) },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (credential != null) {
+                        Modifier.credentialAutofill(credential, value, onValueChange)
+                    } else {
+                        Modifier
+                    },
+                ),
             singleLine = true,
             colors = orangeFieldColors(),
         isError = error != null,

@@ -13,9 +13,6 @@ import com.fitnessclub.app.data.repository.ProductRepository
 import com.fitnessclub.app.data.repository.PurchaseSubscriptionOutcome
 import com.fitnessclub.app.data.repository.SubscriptionRepository
 import com.fitnessclub.app.ui.screens.subscriptions.ClubPurchaseContext
-import com.fitnessclub.app.ui.screens.subscriptions.PurchasePassportGate
-import com.fitnessclub.app.ui.screens.subscriptions.PurchasePassportResult
-import com.fitnessclub.app.ui.screens.subscriptions.toPurchaseProfileGate
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,7 +29,6 @@ data class ShopUiState(
     val visibleCategories: List<ShopCategory> = ShopCategory.entries.toList(),
     val selectedCategory: ShopCategory = ShopCategory.SUBSCRIPTIONS,
     val isPurchasing: Boolean = false,
-    val isSavingPassport: Boolean = false,
     val isResendingEmail: Boolean = false,
     val emailResendMessage: String? = null,
     val error: String? = null,
@@ -193,10 +189,26 @@ class ShopViewModel @Inject constructor(
 
     fun planForItem(itemId: String): SubscriptionPlan? = _uiState.value.subscriptionPlansByItemId[itemId]
 
+    private var resumePlan: SubscriptionPlan? = null
+
+    fun armResumeAfterContract(plan: SubscriptionPlan) {
+        resumePlan = plan
+    }
+
+    fun takeResumePlan(): SubscriptionPlan? {
+        val plan = resumePlan
+        resumePlan = null
+        return plan
+    }
+
+    fun dropResumePlan() {
+        resumePlan = null
+    }
+
     fun beginPurchaseAfterPriceConfirm(
         plan: SubscriptionPlan,
         onReadyForConsent: (SubscriptionPlan) -> Unit,
-        onNeedPassport: (PurchasePassportGate) -> Unit,
+        onNeedPassport: (SubscriptionPlan) -> Unit,
         onError: (String) -> Unit,
     ) {
         viewModelScope.launch {
@@ -206,7 +218,11 @@ class ShopViewModel @Inject constructor(
                 onError("Профиль не загружен. Войдите снова.")
                 return@launch
             }
-            onNeedPassport(user.toPurchaseProfileGate(plan))
+            if (user.isPassportCompleteForPurchase()) {
+                onReadyForConsent(plan)
+            } else {
+                onNeedPassport(plan)
+            }
         }
     }
 
@@ -230,39 +246,6 @@ class ShopViewModel @Inject constructor(
                 }
                 is ApiResult.Error -> {
                     _uiState.update { it.copy(isResendingEmail = false, emailResendMessage = r.message) }
-                }
-                is ApiResult.Loading -> Unit
-            }
-        }
-    }
-
-    fun savePassportThenContinue(
-        result: PurchasePassportResult,
-        onSaved: () -> Unit,
-        onError: (String) -> Unit,
-    ) {
-        if (_uiState.value.isSavingPassport) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isSavingPassport = true) }
-            when (
-                val saved = authRepository.savePassportForPurchase(
-                    series = result.series,
-                    number = result.number,
-                    issuedBy = result.issuedBy,
-                    issueDateIso = result.issueDateIso,
-                    registrationAddress = result.registrationAddress,
-                    dateOfBirthIso = result.dateOfBirthIso,
-                    name = result.name,
-                    email = result.email,
-                )
-            ) {
-                is ApiResult.Success -> {
-                    _uiState.update { it.copy(isSavingPassport = false) }
-                    onSaved()
-                }
-                is ApiResult.Error -> {
-                    _uiState.update { it.copy(isSavingPassport = false) }
-                    onError(saved.message ?: "Не удалось сохранить паспортные данные")
                 }
                 is ApiResult.Loading -> Unit
             }

@@ -18,7 +18,6 @@ parameters:
     sber_id_mtls_pass_default: ''
     # Scope авторизации OIDC — набор должен быть подключён в кабинете Сбер ID (см. WorldFitness/instruction.txt).
     sber_id_oidc_scope_default: 'openid profile email mobile name birthdate gender maindoc priority_doc'
-    mobile_api_access_ttl_default: 3600
     sber_userinfo_log_default: false
     fcm_server_key_default: ''
     fcm_credentials_default: ''
@@ -119,10 +118,6 @@ services:
     App\Service\Api\SberMobileAuthService:
         arguments:
             $mobileRedirectUri: '%env(default:sber_id_mobile_redirect_default:SBER_ID_MOBILE_REDIRECT_URI)%'
-
-    App\Service\Api\MobileAuthTokenIssuer:
-        arguments:
-            $accessTokenTtlSeconds: '%env(int:default:mobile_api_access_ttl_default:MOBILE_API_ACCESS_TTL)%'
 
     App\Service\Api\AppleSignInTokenVerifier:
         arguments:

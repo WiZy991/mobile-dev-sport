@@ -49,13 +49,13 @@ fun SubscriptionPlansScreen(
     onOpenLegalDocument: (LegalDocumentType) -> Unit = {},
     onOpenLegalPdf: (LegalPdfAsset) -> Unit = {},
     onChangeClub: () -> Unit = {},
+    onNavigateToContractData: () -> Unit = {},
+    consumeContractSaved: () -> Boolean = { false },
     viewModel: SubscriptionPlansViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var showPromoDialog by remember { mutableStateOf(false) }
     var showPurchaseDialog by remember { mutableStateOf<SubscriptionPlan?>(null) }
-    var showPassportGate by remember { mutableStateOf<PurchasePassportGate?>(null) }
-    var passportFormError by remember { mutableStateOf<String?>(null) }
     var showLegalConsentDialog by remember { mutableStateOf<SubscriptionPlan?>(null) }
     var pdfOverlay by remember { mutableStateOf<LegalPdfAsset?>(null) }
     val context = LocalContext.current
@@ -65,6 +65,13 @@ fun SubscriptionPlansScreen(
     val yooKassaLauncher = rememberYooKassaPaymentLauncher(
         onFinished = onNavigateToPayment,
         onError = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+    )
+
+    ResumePurchaseAfterContract(
+        consumeSaved = consumeContractSaved,
+        takePlan = viewModel::takeResumePlan,
+        dropPlan = viewModel::dropResumePlan,
+        onResume = { showLegalConsentDialog = it },
     )
 
     // После возврата с выбора клуба — обновить подпись зала.
@@ -269,7 +276,7 @@ fun SubscriptionPlansScreen(
     
     // Purchase dialog
     var purchaseError by remember { mutableStateOf<String?>(null) }
-    if (pdfOverlay == null && showLegalConsentDialog == null && showPassportGate == null) {
+    if (pdfOverlay == null && showLegalConsentDialog == null) {
         showPurchaseDialog?.let { plan ->
             val discountedPrice = viewModel.discountedPrice(plan)
             val strikePrice = viewModel.strikeThroughPrice(plan)
@@ -290,8 +297,8 @@ fun SubscriptionPlansScreen(
                         plan = plan,
                         onReadyForConsent = { showLegalConsentDialog = it },
                         onNeedPassport = {
-                            passportFormError = null
-                            showPassportGate = it
+                            viewModel.armResumeAfterContract(it)
+                            onNavigateToContractData()
                         },
                         onError = { msg ->
                             purchaseError = msg
@@ -300,36 +307,6 @@ fun SubscriptionPlansScreen(
                         },
                     )
                 },
-            )
-        }
-    }
-
-    if (pdfOverlay == null && showLegalConsentDialog == null) {
-        showPassportGate?.let { gate ->
-            PurchasePassportDialog(
-                gate = gate,
-                isLoading = uiState.isSavingPassport,
-                error = passportFormError,
-                onDismiss = {
-                    if (!uiState.isSavingPassport) {
-                        showPassportGate = null
-                        passportFormError = null
-                    }
-                },
-                onConfirm = { result ->
-                    passportFormError = null
-                    viewModel.savePassportThenContinue(
-                        result = result,
-                        onSaved = {
-                            showLegalConsentDialog = gate.plan
-                        },
-                        onError = { msg -> passportFormError = msg },
-                    )
-                },
-                onResendEmail = { viewModel.resendPurchaseEmail() },
-                isResendingEmail = uiState.isResendingEmail,
-                emailResendMessage = uiState.emailResendMessage,
-                onConsumeEmailResendMessage = { viewModel.consumeEmailResendMessage() },
             )
         }
     }
@@ -349,7 +326,6 @@ fun SubscriptionPlansScreen(
                         plan = plan,
                         onPaymentRequired = { payment ->
                             showLegalConsentDialog = null
-                            showPassportGate = null
                             showPurchaseDialog = null
                             startOnlinePayment(
                                 context = context,
@@ -370,9 +346,10 @@ fun SubscriptionPlansScreen(
                             }
                             openExternalUrl(context, url)
                         },
-                        onPassportRequired = { msg ->
+                        onPassportRequired = {
                             showLegalConsentDialog = null
-                            passportFormError = msg
+                            viewModel.armResumeAfterContract(plan)
+                            onNavigateToContractData()
                         },
                         onEmailUnverified = { msg ->
                             scope.launch { snackbarHostState.showSnackbar(msg) }

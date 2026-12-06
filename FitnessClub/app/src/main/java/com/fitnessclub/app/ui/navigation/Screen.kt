@@ -35,6 +35,11 @@ sealed class Screen(val route: String) {
     
     // Profile related
     data object EditProfile : Screen("edit_profile")
+    data object ContractData : Screen("contract_data?returnToPurchase={returnToPurchase}") {
+        const val SAVED_RESULT_KEY = "contract_data_saved"
+        fun createRoute(returnToPurchase: Boolean = false) =
+            "contract_data?returnToPurchase=$returnToPurchase"
+    }
     data object QrCode : Screen("qr_code")
     data object Referral : Screen("referral")
     data object Notifications : Screen("notifications")
