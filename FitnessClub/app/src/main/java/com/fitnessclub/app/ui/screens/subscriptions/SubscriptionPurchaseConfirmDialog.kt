@@ -67,9 +67,7 @@ fun SubscriptionPurchaseConfirmDialog(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                plan.clubName?.takeIf { it.isNotBlank() }?.let {
-                    PlanFact("Клуб", it)
-                }
+                PlanFact("Клуб", Brand.name)
                 val today = LocalDate.now()
                 val start = plan.startsOn
                     ?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }

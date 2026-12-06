@@ -1,15 +1,19 @@
 package com.fitnessclub.app.ui.screens.subscriptions
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -22,13 +26,14 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -37,6 +42,10 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import android.view.WindowManager
+import com.fitnessclub.app.data.config.Brand
 import com.fitnessclub.app.data.config.ClubPurchaseDocuments
 import com.fitnessclub.app.data.config.LegalPdfAsset
 import com.fitnessclub.app.ui.theme.Primary
@@ -56,44 +65,58 @@ fun ClubPurchaseConsentDialog(
     onOpenPdf: (LegalPdfAsset) -> Unit,
     onOpenExternalUrl: (String) -> Unit = {},
     isLoading: Boolean = false,
+    error: String? = null,
 ) {
     var safetyBriefed by remember { mutableStateOf(false) }
     var dataAccurate by remember { mutableStateOf(false) }
-    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
-    // Карточка не выше ~88% экрана — иначе при крупном шрифте уезжает под системную панель.
-    val maxCardHeight = screenHeight * 0.88f
 
     Dialog(
         onDismissRequest = { if (!isLoading) onDismiss() },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = true,
+            decorFitsSystemWindows = false,
         ),
     ) {
-        Card(
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            dialogWindow?.let { w ->
+                w.setLayout(
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                )
+                WindowCompat.setDecorFitsSystemWindows(w, false)
+            }
+        }
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .heightIn(max = maxCardHeight)
-                .navigationBarsPadding(),
-            shape = RoundedCornerShape(16.dp),
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(16.dp),
+            contentAlignment = Alignment.Center,
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                Column(
+                val dialogMaxHeight = this.maxHeight
+                Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = maxHeight)
-                        .verticalScroll(rememberScrollState())
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .heightIn(max = dialogMaxHeight),
+                    shape = RoundedCornerShape(16.dp),
                 ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = dialogMaxHeight)
+                            .verticalScroll(rememberScrollState())
+                            .padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                     Text(
                         text = "Подтвердите согласие перед покупкой",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Вы покупаете абонемент у клуба «${context.clubName}».",
+                        text = "Вы покупаете абонемент у клуба «${Brand.name}».",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Text(
@@ -161,6 +184,13 @@ fun ClubPurchaseConsentDialog(
                         )
                     }
                     Spacer(modifier = Modifier.height(12.dp))
+                    error?.takeIf { it.isNotBlank() }?.let {
+                        Text(
+                            text = it,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                     Button(
                         onClick = onConfirm,
                         enabled = safetyBriefed && dataAccurate && !isLoading,
@@ -186,6 +216,7 @@ fun ClubPurchaseConsentDialog(
                     Spacer(modifier = Modifier.height(8.dp))
                 }
             }
+        }
         }
     }
 }

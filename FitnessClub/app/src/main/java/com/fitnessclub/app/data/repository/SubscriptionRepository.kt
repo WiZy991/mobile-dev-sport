@@ -312,6 +312,7 @@ private fun humanizeApiError(
         "missing_token" -> return "Войдите в приложение, чтобы оплатить абонемент."
         "passport_required" -> return "Для покупки абонемента заполните паспортные данные"
         "email_unverified" -> return "Подтвердите email, чтобы оформить абонемент"
+        "club_required" -> return "Не выбран зал для абонемента. Выберите клуб в профиле и повторите покупку."
     }
 
     when (parsedError?.trim()) {
@@ -328,5 +329,16 @@ private fun humanizeApiError(
         }
     }
 
-    return parsedError?.takeIf { it.isNotBlank() } ?: raw.takeIf { it.isNotBlank() } ?: fallback
+    val fromBody = parsedError?.takeIf { it.isNotBlank() }
+        ?: extractJsonErrorText(raw)
+    return fromBody ?: fallback
+}
+
+private fun extractJsonErrorText(raw: String): String? {
+    if (raw.isBlank()) return null
+    val match = Regex(""""(?:error|message)"\s*:\s*"((?:\\.|[^"\\])*)"""").find(raw) ?: return null
+    val decoded = Regex("""\\u([0-9a-fA-F]{4})""").replace(match.groupValues[1]) {
+        it.groupValues[1].toInt(16).toChar().toString()
+    }.replace("\\\"", "\"").replace("\\n", "\n")
+    return decoded.takeIf { it.isNotBlank() && !it.trimStart().startsWith("{") }
 }

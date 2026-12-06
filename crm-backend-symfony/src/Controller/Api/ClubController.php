@@ -68,8 +68,9 @@ class ClubController extends AbstractController
         $clubIdRaw = $request->query->get('club_id');
         if ($clubIdRaw !== null && $clubIdRaw !== '') {
             $club = $this->em->getRepository(Club::class)->find((int) $clubIdRaw);
-
-            return $club instanceof Club ? $club : null;
+            if ($club instanceof Club) {
+                return $club;
+            }
         }
 
         $user = $this->userResolver->resolve($request);
@@ -328,6 +329,14 @@ class ClubController extends AbstractController
         $preferred = $this->resolvePreferredClub($request);
         if ($preferred instanceof Club) {
             $preferredClubId = $preferred->getId();
+            $viewer = $this->userResolver->resolve($request);
+            // Магазин в уже выпущенном приложении не шлёт club_id в оплату,
+            // хотя этот же зал только что запросил в /club/info. Сохраняем его,
+            // если в профиле зала ещё нет — иначе init отвечает club_required.
+            if ($viewer instanceof User && !$viewer->getClub() instanceof Club) {
+                $viewer->setClub($preferred);
+                $this->em->flush();
+            }
             $clubName = $this->hallDisplayLabel($preferred);
             $address = $this->hallFullAddress($preferred);
             // Сначала координаты из карточки зала в CRM; запасные — только если пусто.

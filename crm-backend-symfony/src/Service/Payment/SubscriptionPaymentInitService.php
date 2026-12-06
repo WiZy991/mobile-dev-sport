@@ -59,7 +59,8 @@ class SubscriptionPaymentInitService
         if ($issueClub === null) {
             return [
                 'error' => [
-                    'error' => 'Укажите клуб для покупки абонемента',
+                    'error' => 'Не выбран зал для абонемента. Выберите клуб в профиле и повторите покупку.',
+                    'message' => 'Не выбран зал для абонемента. Выберите клуб в профиле и повторите покупку.',
                     'code' => 'club_required',
                 ],
                 'status' => 400,
@@ -174,8 +175,9 @@ class SubscriptionPaymentInitService
         }
         if ($cid > 0) {
             $club = $this->em->getRepository(Club::class)->find($cid);
-
-            return $club instanceof Club ? $club : null;
+            if ($club instanceof Club) {
+                return $club;
+            }
         }
 
         $preferred = $user->getClub();
@@ -183,11 +185,21 @@ class SubscriptionPaymentInitService
             return $preferred;
         }
 
-        $clubRepo = $this->em->getRepository(Club::class);
-        if ((int) $clubRepo->count([]) === 1) {
-            $only = $clubRepo->findOneBy([]);
+        $repo = $this->em->getRepository(Club::class);
+        $visible = array_values(array_filter(
+            $repo->findBy(['showInApp' => true]),
+            static fn ($club): bool => $club instanceof Club,
+        ));
+        if (\count($visible) === 1) {
+            return $visible[0];
+        }
 
-            return $only instanceof Club ? $only : null;
+        $all = array_values(array_filter(
+            $repo->findAll(),
+            static fn ($club): bool => $club instanceof Club,
+        ));
+        if (\count($all) === 1) {
+            return $all[0];
         }
 
         return null;

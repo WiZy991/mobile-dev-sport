@@ -1,20 +1,21 @@
 package com.fitnessclub.app.ui.screens.subscriptions
 
-import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -36,14 +37,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,20 +54,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
-import com.fitnessclub.app.ui.components.calmTextFieldColors
+import com.fitnessclub.app.ui.theme.Primary
 import com.fitnessclub.app.ui.screens.auth.formatRussianPhoneMask
 import com.fitnessclub.app.ui.screens.auth.normalizeRussianNationalDigits
 import com.fitnessclub.app.ui.screens.profile.DateDotsVisualTransformation
-import com.fitnessclub.app.ui.theme.Primary
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
@@ -139,6 +137,12 @@ fun PurchasePassportDialog(
     val review = gate.isReview
     val requesters = remember { FIELD_ORDER.associateWith { BringIntoViewRequester() } }
     val scope = rememberCoroutineScope()
+    var focusedKey by remember { mutableStateOf<String?>(null) }
+    val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    LaunchedEffect(imeBottom, focusedKey) {
+        val key = focusedKey ?: return@LaunchedEffect
+        if (imeBottom > 0.dp) requesters.getValue(key).bringIntoView()
+    }
     val dateMask = remember { DateDotsVisualTransformation() }
 
     fun editable(key: String, filled: Boolean): Boolean {
@@ -265,26 +269,12 @@ fun PurchasePassportDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = { if (!isLoading) onDismiss() },
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = true,
-        ),
-    ) {
-        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
-        SideEffect {
-            dialogWindow?.let { w ->
-                // Иначе Dialog даёт безлимитную высоту → verticalScroll «думает», что скроллить нечего.
-                WindowCompat.setDecorFitsSystemWindows(w, true)
-                @Suppress("DEPRECATION")
-                w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            }
-        }
-        // Box fillMaxSize фиксирует размер окна; без этого скролл в Dialog не работает.
-        Box(modifier = Modifier.fillMaxSize()) {
-            Scaffold(
-                modifier = Modifier.fillMaxSize(),
+    BackHandler(enabled = !isLoading) { onDismiss() }
+    Scaffold(
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding(),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 topBar = {
                     TopAppBar(
                         title = {
@@ -298,6 +288,7 @@ fun PurchasePassportDialog(
                                 Icon(Icons.Default.Close, contentDescription = "Отмена")
                             }
                         },
+                        windowInsets = WindowInsets.statusBars,
                         colors = TopAppBarDefaults.topAppBarColors(
                             containerColor = Primary,
                             titleContentColor = MaterialTheme.colorScheme.onPrimary,
@@ -305,139 +296,15 @@ fun PurchasePassportDialog(
                         ),
                     )
                 },
-            ) { padding ->
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .imePadding(),
-                ) {
-                    val scroll = rememberScrollState()
+                bottomBar = {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(maxHeight)
-                            .verticalScroll(scroll)
                             .navigationBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(horizontal = 16.dp)
+                            .padding(top = 8.dp, bottom = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            text = "Эти данные попадут в договор с клубом. Проверьте ФИО, дату рождения, паспорт, адрес и email. Телефон менять здесь нельзя.",
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(bottom = 4.dp),
-                        )
-                        ProfileReviewField(
-                            value = name,
-                            onValueChange = { name = it; clearError(F_NAME) },
-                            label = "ФИО",
-                            enabled = !isLoading && editable(F_NAME, gate.name.isNotBlank()),
-                            onUnlock = { unlocked = unlocked + F_NAME },
-                            showPencil = review,
-                            error = fieldErrors[F_NAME],
-                            modifier = Modifier.fillMaxWidth().bringIntoViewRequester(requesters.getValue(F_NAME)),
-                        )
-                        TextField(
-                            value = phoneDisplay,
-                            onValueChange = {},
-                            label = { Text("Телефон") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            enabled = false,
-                            shape = RoundedCornerShape(12.dp),
-                            colors = calmTextFieldColors(),
-                        )
-                        ProfileReviewField(
-                            value = email,
-                            onValueChange = { email = it.trim(); clearError(F_EMAIL) },
-                            label = "Email",
-                            enabled = !isLoading && editable(F_EMAIL, gate.email.isNotBlank()),
-                            onUnlock = { unlocked = unlocked + F_EMAIL },
-                            showPencil = review,
-                            keyboardType = KeyboardType.Email,
-                            error = fieldErrors[F_EMAIL],
-                            modifier = Modifier.fillMaxWidth().bringIntoViewRequester(requesters.getValue(F_EMAIL)),
-                        )
-                        DateField(
-                            digits = birthDigits,
-                            onDigitsChange = { birthDigits = it; clearError(F_DOB) },
-                            label = "Дата рождения",
-                            enabled = !isLoading && editable(F_DOB, gate.initialDobDisplay.isNotBlank()),
-                            locked = review && gate.initialDobDisplay.isNotBlank() && F_DOB !in unlocked && F_DOB !in fieldErrors,
-                            onUnlock = { unlocked = unlocked + F_DOB },
-                            onOpenPicker = { birthPickerOpen = true },
-                            isLoading = isLoading,
-                            error = fieldErrors[F_DOB],
-                            visualTransformation = dateMask,
-                            modifier = Modifier.bringIntoViewRequester(requesters.getValue(F_DOB)),
-                        )
-                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                            ProfileReviewField(
-                                value = series,
-                                onValueChange = {
-                                    series = it.filter { c -> c.isDigit() }.take(4)
-                                    clearError(F_SERIES)
-                                },
-                                label = "Серия",
-                                enabled = !isLoading && editable(F_SERIES, gate.series.filter { it.isDigit() }.length == 4),
-                                onUnlock = { unlocked = unlocked + F_SERIES },
-                                showPencil = review,
-                                modifier = Modifier.weight(1f).bringIntoViewRequester(requesters.getValue(F_SERIES)),
-                                keyboardType = KeyboardType.Number,
-                                error = fieldErrors[F_SERIES],
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            ProfileReviewField(
-                                value = number,
-                                onValueChange = {
-                                    number = it.filter { c -> c.isDigit() }.take(6)
-                                    clearError(F_NUMBER)
-                                },
-                                label = "Номер",
-                                enabled = !isLoading && editable(F_NUMBER, gate.number.filter { it.isDigit() }.length == 6),
-                                onUnlock = { unlocked = unlocked + F_NUMBER },
-                                showPencil = review,
-                                modifier = Modifier.weight(1f).bringIntoViewRequester(requesters.getValue(F_NUMBER)),
-                                keyboardType = KeyboardType.Number,
-                                error = fieldErrors[F_NUMBER],
-                            )
-                        }
-                        ProfileReviewField(
-                            value = issuedBy,
-                            onValueChange = { issuedBy = it.take(300); clearError(F_ISSUED_BY) },
-                            label = "Кем выдан",
-                            enabled = !isLoading && editable(F_ISSUED_BY, gate.issuedBy.isNotBlank()),
-                            onUnlock = { unlocked = unlocked + F_ISSUED_BY },
-                            showPencil = review,
-                            minLines = 2,
-                            error = fieldErrors[F_ISSUED_BY],
-                            modifier = Modifier.fillMaxWidth().bringIntoViewRequester(requesters.getValue(F_ISSUED_BY)),
-                        )
-                        DateField(
-                            digits = issueDigits,
-                            onDigitsChange = { issueDigits = it; clearError(F_ISSUE_DATE) },
-                            label = "Дата выдачи",
-                            enabled = !isLoading && editable(F_ISSUE_DATE, gate.issueDateDisplay.isNotBlank()),
-                            locked = review && gate.issueDateDisplay.isNotBlank() && F_ISSUE_DATE !in unlocked && F_ISSUE_DATE !in fieldErrors,
-                            onUnlock = { unlocked = unlocked + F_ISSUE_DATE },
-                            onOpenPicker = { issuePickerOpen = true },
-                            isLoading = isLoading,
-                            error = fieldErrors[F_ISSUE_DATE],
-                            visualTransformation = dateMask,
-                            modifier = Modifier.bringIntoViewRequester(requesters.getValue(F_ISSUE_DATE)),
-                        )
-                        ProfileReviewField(
-                            value = address,
-                            onValueChange = { address = it; clearError(F_ADDRESS) },
-                            label = "Адрес прописки",
-                            enabled = !isLoading && editable(F_ADDRESS, gate.registrationAddress.isNotBlank()),
-                            onUnlock = { unlocked = unlocked + F_ADDRESS },
-                            showPencil = review,
-                            minLines = 2,
-                            error = fieldErrors[F_ADDRESS],
-                            modifier = Modifier.fillMaxWidth().bringIntoViewRequester(requesters.getValue(F_ADDRESS)),
-                        )
-                        Spacer(Modifier.height(12.dp))
                         val bottomMessage = when {
                             fieldErrors.isNotEmpty() -> "Исправьте поля, отмеченные красным"
                             else -> error
@@ -454,7 +321,7 @@ fun PurchasePassportDialog(
                             enabled = !isLoading,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 52.dp),
+                                .height(52.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Primary),
                             shape = RoundedCornerShape(12.dp),
                         ) {
@@ -463,14 +330,143 @@ fun PurchasePassportDialog(
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
-                        // Запас, чтобы кнопка целиком была выше системной навигации.
-                        Spacer(Modifier.height(16.dp))
+                    }
+                },
+            ) { padding ->
+                val scroll = rememberScrollState()
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .verticalScroll(scroll)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = "Эти данные попадут в договор с клубом. Проверьте ФИО, дату рождения, паспорт, адрес и email. Телефон менять здесь нельзя.",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(bottom = 4.dp),
+                        )
+                        ProfileReviewField(
+                            value = name,
+                            onValueChange = { name = it; clearError(F_NAME) },
+                            label = "ФИО",
+                            enabled = !isLoading && editable(F_NAME, gate.name.isNotBlank()),
+                            onUnlock = { unlocked = unlocked + F_NAME },
+                            showPencil = review,
+                            error = fieldErrors[F_NAME],
+                            modifier = Modifier.fillMaxWidth().bringIntoViewRequester(requesters.getValue(F_NAME)),
+                            onFocused = { focusedKey = F_NAME },
+                        )
+                        OutlinedTextField(
+                            value = phoneDisplay,
+                            onValueChange = {},
+                            label = { Text("Телефон") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            enabled = false,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = passportFieldColors(),
+                        )
+                        ProfileReviewField(
+                            value = email,
+                            onValueChange = { email = it.trim(); clearError(F_EMAIL) },
+                            label = "Email",
+                            enabled = !isLoading && editable(F_EMAIL, gate.email.isNotBlank()),
+                            onUnlock = { unlocked = unlocked + F_EMAIL },
+                            showPencil = review,
+                            keyboardType = KeyboardType.Email,
+                            error = fieldErrors[F_EMAIL],
+                            modifier = Modifier.fillMaxWidth().bringIntoViewRequester(requesters.getValue(F_EMAIL)),
+                            onFocused = { focusedKey = F_EMAIL },
+                        )
+                        DateField(
+                            digits = birthDigits,
+                            onDigitsChange = { birthDigits = it; clearError(F_DOB) },
+                            label = "Дата рождения",
+                            enabled = !isLoading && editable(F_DOB, gate.initialDobDisplay.isNotBlank()),
+                            locked = review && gate.initialDobDisplay.isNotBlank() && F_DOB !in unlocked && F_DOB !in fieldErrors,
+                            onUnlock = { unlocked = unlocked + F_DOB },
+                            onOpenPicker = { birthPickerOpen = true },
+                            isLoading = isLoading,
+                            error = fieldErrors[F_DOB],
+                            visualTransformation = dateMask,
+                            modifier = Modifier.bringIntoViewRequester(requesters.getValue(F_DOB)),
+                            onFocused = { focusedKey = F_DOB },
+                        )
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                            ProfileReviewField(
+                                value = series,
+                                onValueChange = {
+                                    series = it.filter { c -> c.isDigit() }.take(4)
+                                    clearError(F_SERIES)
+                                },
+                                label = "Серия",
+                                enabled = !isLoading && editable(F_SERIES, gate.series.filter { it.isDigit() }.length == 4),
+                                onUnlock = { unlocked = unlocked + F_SERIES },
+                                showPencil = review,
+                                modifier = Modifier.weight(1f).bringIntoViewRequester(requesters.getValue(F_SERIES)),
+                                onFocused = { focusedKey = F_SERIES },
+                                keyboardType = KeyboardType.Number,
+                                error = fieldErrors[F_SERIES],
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            ProfileReviewField(
+                                value = number,
+                                onValueChange = {
+                                    number = it.filter { c -> c.isDigit() }.take(6)
+                                    clearError(F_NUMBER)
+                                },
+                                label = "Номер",
+                                enabled = !isLoading && editable(F_NUMBER, gate.number.filter { it.isDigit() }.length == 6),
+                                onUnlock = { unlocked = unlocked + F_NUMBER },
+                                showPencil = review,
+                                modifier = Modifier.weight(1f).bringIntoViewRequester(requesters.getValue(F_NUMBER)),
+                                onFocused = { focusedKey = F_NUMBER },
+                                keyboardType = KeyboardType.Number,
+                                error = fieldErrors[F_NUMBER],
+                            )
+                        }
+                        ProfileReviewField(
+                            value = issuedBy,
+                            onValueChange = { issuedBy = it.take(300); clearError(F_ISSUED_BY) },
+                            label = "Кем выдан",
+                            enabled = !isLoading && editable(F_ISSUED_BY, gate.issuedBy.isNotBlank()),
+                            onUnlock = { unlocked = unlocked + F_ISSUED_BY },
+                            showPencil = review,
+                            error = fieldErrors[F_ISSUED_BY],
+                            modifier = Modifier.fillMaxWidth().bringIntoViewRequester(requesters.getValue(F_ISSUED_BY)),
+                            onFocused = { focusedKey = F_ISSUED_BY },
+                        )
+                        DateField(
+                            digits = issueDigits,
+                            onDigitsChange = { issueDigits = it; clearError(F_ISSUE_DATE) },
+                            label = "Дата выдачи",
+                            enabled = !isLoading && editable(F_ISSUE_DATE, gate.issueDateDisplay.isNotBlank()),
+                            locked = review && gate.issueDateDisplay.isNotBlank() && F_ISSUE_DATE !in unlocked && F_ISSUE_DATE !in fieldErrors,
+                            onUnlock = { unlocked = unlocked + F_ISSUE_DATE },
+                            onOpenPicker = { issuePickerOpen = true },
+                            isLoading = isLoading,
+                            error = fieldErrors[F_ISSUE_DATE],
+                            visualTransformation = dateMask,
+                            modifier = Modifier.bringIntoViewRequester(requesters.getValue(F_ISSUE_DATE)),
+                            onFocused = { focusedKey = F_ISSUE_DATE },
+                        )
+                        ProfileReviewField(
+                            value = address,
+                            onValueChange = { address = it; clearError(F_ADDRESS) },
+                            label = "Адрес прописки",
+                            enabled = !isLoading && editable(F_ADDRESS, gate.registrationAddress.isNotBlank()),
+                            onUnlock = { unlocked = unlocked + F_ADDRESS },
+                            showPencil = review,
+                            error = fieldErrors[F_ADDRESS],
+                            modifier = Modifier.fillMaxWidth().bringIntoViewRequester(requesters.getValue(F_ADDRESS)),
+                            onFocused = { focusedKey = F_ADDRESS },
+                        )
+                        Spacer(Modifier.height(8.dp))
                     }
                 }
-            }
-        }
     }
-}
 
 @Composable
 private fun DateField(
@@ -484,15 +480,18 @@ private fun DateField(
     isLoading: Boolean,
     error: String?,
     visualTransformation: VisualTransformation,
+    onFocused: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-        TextField(
+    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
             value = digits,
             onValueChange = { onDigitsChange(it.filter { c -> c.isDigit() }.take(8)) },
             label = { Text(label) },
             placeholder = { Text("дд.мм.гггг") },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .onFocusChanged { if (it.isFocused) onFocused() },
             singleLine = true,
             enabled = enabled,
             isError = error != null,
@@ -500,14 +499,14 @@ private fun DateField(
             visualTransformation = visualTransformation,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             shape = RoundedCornerShape(12.dp),
-            colors = calmTextFieldColors(),
+            colors = passportFieldColors(),
         )
         if (locked) {
-            IconButton(onClick = onUnlock, enabled = !isLoading, modifier = Modifier.padding(top = 4.dp)) {
+            IconButton(onClick = onUnlock, enabled = !isLoading) {
                 Icon(Icons.Default.Edit, contentDescription = "Изменить")
             }
         } else {
-            IconButton(onClick = onOpenPicker, enabled = !isLoading, modifier = Modifier.padding(top = 4.dp)) {
+            IconButton(onClick = onOpenPicker, enabled = !isLoading) {
                 Icon(Icons.Default.CalendarMonth, contentDescription = "Календарь")
             }
         }
@@ -526,13 +525,16 @@ private fun ProfileReviewField(
     keyboardType: KeyboardType = KeyboardType.Text,
     minLines: Int = 1,
     error: String? = null,
+    onFocused: () -> Unit = {},
 ) {
-    Row(modifier = modifier, verticalAlignment = Alignment.Top) {
-        TextField(
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
             label = { Text(label) },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .onFocusChanged { if (it.isFocused) onFocused() },
             singleLine = minLines == 1,
             minLines = minLines,
             enabled = enabled,
@@ -540,12 +542,29 @@ private fun ProfileReviewField(
             supportingText = if (error != null) { { Text(error) } } else null,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
             shape = RoundedCornerShape(12.dp),
-            colors = calmTextFieldColors(),
+            colors = passportFieldColors(),
         )
         if (showPencil && !enabled) {
-            IconButton(onClick = onUnlock, modifier = Modifier.padding(top = 4.dp)) {
+            IconButton(onClick = onUnlock) {
                 Icon(Icons.Default.Edit, contentDescription = "Изменить $label")
             }
         }
     }
+}
+
+@Composable
+private fun passportFieldColors(): TextFieldColors {
+    val border = MaterialTheme.colorScheme.outline
+    val label = MaterialTheme.colorScheme.onSurfaceVariant
+    return OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = label,
+        unfocusedBorderColor = border,
+        disabledBorderColor = border,
+        errorBorderColor = MaterialTheme.colorScheme.error,
+        focusedLabelColor = label,
+        unfocusedLabelColor = label,
+        disabledLabelColor = label,
+        disabledTextColor = MaterialTheme.colorScheme.onSurface,
+        cursorColor = MaterialTheme.colorScheme.onSurface,
+    )
 }

@@ -64,8 +64,10 @@ class ShopViewModel @Inject constructor(
                 is ApiResult.Success -> {
                     val club = result.data
                     shopConfig = club.shopConfig
+                    val userClubId = authRepository.getCurrentUser().first()?.clubId
                     val context = ClubPurchaseContext(
                         clubName = club.name.ifBlank { "Ваш клуб" },
+                        clubId = club.id?.toIntOrNull() ?: userClubId,
                         visitingRulesUrl = club.visitingRulesUrl,
                         safetyRulesUrl = club.safetyRulesUrl,
                     )
@@ -289,6 +291,7 @@ class ShopViewModel @Inject constructor(
                 val result = subscriptionRepository.purchaseSubscription(
                     planId = plan.safeId,
                     promoCode = null,
+                    clubId = _uiState.value.clubPurchaseContext.clubId,
                 )
             ) {
                 is PurchaseSubscriptionOutcome.PaymentRequired -> {

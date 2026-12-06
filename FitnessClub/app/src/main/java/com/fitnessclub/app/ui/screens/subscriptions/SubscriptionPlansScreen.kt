@@ -72,6 +72,7 @@ fun SubscriptionPlansScreen(
         viewModel.refreshClubContext()
     }
 
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
@@ -338,6 +339,7 @@ fun SubscriptionPlansScreen(
             ClubPurchaseConsentDialog(
                 context = uiState.clubPurchaseContext,
                 isLoading = uiState.isLoading,
+                error = purchaseError,
                 onDismiss = { if (!uiState.isLoading) showLegalConsentDialog = null },
                 onOpenPdf = { pdfOverlay = it },
                 onOpenExternalUrl = { openExternalUrl(context, it) },
@@ -379,9 +381,6 @@ fun SubscriptionPlansScreen(
                         },
                         onError = { msg ->
                             purchaseError = msg
-                            scope.launch {
-                                snackbarHostState.showSnackbar(msg)
-                            }
                         }
                     )
                 }
@@ -394,6 +393,7 @@ fun SubscriptionPlansScreen(
             asset = asset,
             onNavigateBack = { pdfOverlay = null },
         )
+    }
     }
 }
 

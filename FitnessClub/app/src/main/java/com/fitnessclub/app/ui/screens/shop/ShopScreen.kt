@@ -94,6 +94,7 @@ fun ShopScreen(
         }
     }
     
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -274,6 +275,8 @@ fun ShopScreen(
         showLegalConsentForPlan?.let { plan ->
             ClubPurchaseConsentDialog(
                 context = uiState.clubPurchaseContext,
+                isLoading = uiState.isPurchasing,
+                error = purchaseError,
                 onDismiss = { showLegalConsentForPlan = null },
                 onOpenPdf = { pdfOverlay = it },
                 onOpenExternalUrl = { openExternalUrl(context, it) },
@@ -313,7 +316,6 @@ fun ShopScreen(
                         },
                         onError = { msg ->
                             purchaseError = msg
-                            scope.launch { snackbarHostState.showSnackbar(msg) }
                         },
                     )
                 }
@@ -326,6 +328,7 @@ fun ShopScreen(
             asset = asset,
             onNavigateBack = { pdfOverlay = null },
         )
+    }
     }
 }
 

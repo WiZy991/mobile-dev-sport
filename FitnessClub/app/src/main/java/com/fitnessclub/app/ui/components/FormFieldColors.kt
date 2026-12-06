@@ -17,8 +17,10 @@ fun calmTextFieldColors(containerColor: Color? = null): TextFieldColors {
     return TextFieldDefaults.colors(
         focusedContainerColor = container,
         unfocusedContainerColor = container,
-        focusedIndicatorColor = neutral,
-        unfocusedIndicatorColor = neutral,
+        focusedIndicatorColor = neutral.copy(alpha = 0.55f),
+        unfocusedIndicatorColor = neutral.copy(alpha = 0.35f),
+        disabledIndicatorColor = neutral.copy(alpha = 0.25f),
+        errorIndicatorColor = MaterialTheme.colorScheme.error,
         focusedLabelColor = neutral,
         unfocusedLabelColor = neutral,
         focusedLeadingIconColor = neutral,

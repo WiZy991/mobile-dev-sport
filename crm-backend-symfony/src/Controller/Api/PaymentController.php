@@ -149,7 +149,9 @@ class PaymentController extends AbstractController
             $clubIdRaw,
         );
         if (isset($result['error'])) {
-            return $this->json($result['error'], $result['status']);
+            return $this->json($result['error'], $result['status'], [], [
+                'json_encode_options' => \JSON_UNESCAPED_UNICODE,
+            ]);
         }
 
         /** @var Payment $payment */
