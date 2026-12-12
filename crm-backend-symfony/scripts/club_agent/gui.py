@@ -66,6 +66,9 @@ class AgentApp(tk.Tk):
         self._load_crm_fields()
         self.after(150, self._drain_log_queue)
         self.after(1000, self._refresh_status)
+        if self.cfg.auto_start_agent:
+            delay = max(0, int(self.cfg.auto_start_delay_ms))
+            self.after(delay, self._auto_start_agent)
         self.protocol("WM_DELETE_WINDOW", self._on_close)
 
     def _build_ui(self) -> None:
@@ -659,16 +662,33 @@ class AgentApp(tk.Tk):
         except Exception as e:
             messagebox.showerror("Ошибка", str(e))
 
+    def _auto_start_agent(self) -> None:
+        if self._running:
+            return
+        self._append_log(
+            "info",
+            f"Автозапуск сервиса (C01 + CRM) через {max(0, int(self.cfg.auto_start_delay_ms))} мс после открытия окна…",
+        )
+        self._start_agent(interactive=False)
+
     def _toggle_agent(self) -> None:
         if self._running:
-            self._stop_simulators()
-            if self.agent:
-                self.agent.stop()
-            self._running = False
-            self.btn_start.configure(text="Запустить агент")
-            self._append_log("info", "Агент остановлен")
-            self._refresh_status_labels(False, {})
-            self._refresh_equipment_list()
+            self._stop_agent()
+            return
+        self._start_agent(interactive=True)
+
+    def _stop_agent(self) -> None:
+        self._stop_simulators()
+        if self.agent:
+            self.agent.stop()
+        self._running = False
+        self.btn_start.configure(text="Запустить агент")
+        self._append_log("info", "Агент остановлен")
+        self._refresh_status_labels(False, {})
+        self._refresh_equipment_list()
+
+    def _start_agent(self, *, interactive: bool) -> None:
+        if self._running:
             return
         self._crm_from_fields()
         self._camera_from_fields()
@@ -677,7 +697,11 @@ class AgentApp(tk.Tk):
         except Exception:
             pass
         if not self.cfg.enabled_equipment():
-            messagebox.showerror("Оборудование", "Включите хотя бы одно устройство.")
+            msg = "Включите хотя бы одно устройство."
+            if interactive:
+                messagebox.showerror("Оборудование", msg)
+            else:
+                self._append_log("warning", f"Автозапуск пропущен: {msg}")
             return
         self.cfg.save()
         self.agent = ClubAgent(self.cfg, self._enqueue_log, on_status=self._on_agent_status)

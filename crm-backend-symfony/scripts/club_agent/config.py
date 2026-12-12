@@ -119,6 +119,10 @@ class AgentConfig:
     crm_poll_enabled: bool = True
     only_fitnessclub_qr: bool = True
 
+    # После открытия окна агента автоматически нажать «Запустить агент» (C01 + CRM).
+    auto_start_agent: bool = True
+    auto_start_delay_ms: int = 5000
+
     def __post_init__(self) -> None:
         self.crm_base_url = normalize_crm_base_url(self.crm_base_url)
 

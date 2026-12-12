@@ -49,5 +49,7 @@
     "standalone_min_people": 2,
     "standalone_cooldown_ms": 30000
   },
-  "only_fitnessclub_qr": true
+  "only_fitnessclub_qr": true,
+  "auto_start_agent": true,
+  "auto_start_delay_ms": 5000
 }
