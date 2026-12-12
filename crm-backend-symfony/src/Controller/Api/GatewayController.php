@@ -287,11 +287,11 @@ class GatewayController extends AbstractController
         }
 
         if (WiegandEntryQrCodec::isPayload($qr)) {
-            $parsed = WiegandEntryQrCodec::parse($qr);
-            if ($parsed === null) {
+            // Выход: без окна 15 с — достаточно checksum и UUUU (как parseGatewayExitUserId ниже).
+            $uidMod = WiegandEntryQrCodec::userIdModFromPayload($qr);
+            if ($uidMod === null) {
                 return $this->denied($log, 'invalid_format', 400);
             }
-            $uidMod = (int) $parsed['user_id'];
             $staffMatches = $this->findStaffWithValidRentalByWiegandMod($club, $uidMod);
             if (\count($staffMatches) > 1) {
                 return $this->denied($log, 'ambiguous_qr', 409, ['club_id' => $club->getId()]);

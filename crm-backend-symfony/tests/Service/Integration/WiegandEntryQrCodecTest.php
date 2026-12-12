@@ -54,4 +54,20 @@ final class WiegandEntryQrCodecTest extends TestCase
         $payload = WiegandEntryQrCodec::encode(10_042, $ms);
         self::assertStringStartsWith('0042', $payload);
     }
+
+    public function testParsePreviousSlotWithinTolerance(): void
+    {
+        $slotBaseMs = 1_700_000_010_000;
+        $payload = WiegandEntryQrCodec::encode(3196, $slotBaseMs);
+        self::assertSame('3196136', $payload);
+        // Как в логах: скан в следующем 15-с слоте (~6 с позже начала), QR ещё со слота 13.
+        $scanMs = $slotBaseMs + WiegandEntryQrCodec::SLOT_MS + 6_000;
+        self::assertNotNull(WiegandEntryQrCodec::parse($payload, $scanMs));
+    }
+
+    public function testUserIdModFromPayloadWithoutParse(): void
+    {
+        $payload = WiegandEntryQrCodec::encode(3196, 1_700_000_000_000);
+        self::assertSame(3196, WiegandEntryQrCodec::userIdModFromPayload($payload));
+    }
 }

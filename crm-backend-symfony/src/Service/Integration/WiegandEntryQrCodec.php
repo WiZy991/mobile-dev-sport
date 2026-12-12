@@ -27,6 +27,9 @@ final class WiegandEntryQrCodec
     /** Старый 9-значный формат (до лимита Wiegand-26) — ещё принимаем, если пришла полная строка. */
     public const LEGACY_LENGTH = 9;
 
+    /** Согласовано с {@see FitnessClubEntryQrTimestamp::VALIDITY_MS} — лаг PERCo, часы телефона. */
+    public const TIMESTAMP_TOLERANCE_MS = 60_000;
+
     public static function normalize(string $qr): ?string
     {
         $q = trim($qr);
@@ -52,6 +55,18 @@ final class WiegandEntryQrCodec
         }
 
         return self::verifyChecksum($normalized);
+    }
+
+    /** UUUU (или legacy 5 цифр) без проверки слота времени — для выхода. */
+    public static function userIdModFromPayload(string $qr): ?int
+    {
+        $q = self::normalize($qr);
+        if ($q === null || !self::verifyChecksum($q)) {
+            return null;
+        }
+        $userLen = \strlen($q) === self::LEGACY_LENGTH ? 5 : 4;
+
+        return (int) substr($q, 0, $userLen);
     }
 
     public static function encode(int $userId, int $timestampMs): string
@@ -141,7 +156,7 @@ final class WiegandEntryQrCodec
                 continue;
             }
             $candidate = $base * self::SLOT_MS;
-            if (abs($nowMs - $candidate) <= self::SLOT_MS + 5_000) {
+            if (abs($nowMs - $candidate) <= self::TIMESTAMP_TOLERANCE_MS) {
                 return $candidate;
             }
         }
@@ -170,7 +185,7 @@ final class WiegandEntryQrCodec
                 continue;
             }
             $candidate = $base * self::SLOT_MS;
-            if (abs($nowMs - $candidate) <= self::SLOT_MS + 5_000) {
+            if (abs($nowMs - $candidate) <= self::TIMESTAMP_TOLERANCE_MS) {
                 $timestampMs = $candidate;
                 break;
             }
