@@ -49,11 +49,15 @@ class YooKassaClient
             $body['receipt'] = $receipt;
         }
 
+        // Токен одноразовый, тело запроса каждый раз другое. Ключ идемпотентности
+        // ЮKassa нельзя повторять 24 часа, иначе повторная оплата того же заказа отклоняется.
+        $idempotenceKey = substr($payment->getOrderNumber() . '-' . bin2hex(random_bytes(8)), 0, 64);
+
         return $this->request(
             'POST',
             '/payments',
             $body,
-            $payment->getOrderNumber(),
+            $idempotenceKey,
         );
     }
 
