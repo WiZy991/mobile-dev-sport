@@ -17,7 +17,6 @@ class YooKassaClient
         private readonly string $shopId,
         private readonly string $secretKey,
         private readonly string $apiUrl = 'https://api.yookassa.ru/v3',
-        private readonly bool $sendReceipt = false,
         private readonly int $vatCode = 1,
     ) {}
 
@@ -45,9 +44,15 @@ class YooKassaClient
         ];
 
         $receipt = $this->buildReceipt($payment, $description, $amount);
-        if ($receipt !== null) {
-            $body['receipt'] = $receipt;
+        if ($receipt === null) {
+            return new YooKassaApiResult(
+                ok: false,
+                error: 'Для чека нужен email или телефон покупателя',
+                errorCode: 'receipt_customer_required',
+                httpStatus: 400,
+            );
         }
+        $body['receipt'] = $receipt;
 
         // Токен одноразовый, тело запроса каждый раз другое. Ключ идемпотентности
         // ЮKassa нельзя повторять 24 часа, иначе повторная оплата того же заказа отклоняется.
@@ -146,24 +151,40 @@ class YooKassaClient
         return $text;
     }
 
+    private function receiptPhone(string $raw): ?string
+    {
+        $digits = preg_replace('/\D+/', '', $raw) ?? '';
+        if ($digits === '') {
+            return null;
+        }
+        if (strlen($digits) === 11 && str_starts_with($digits, '8')) {
+            $digits = '7' . substr($digits, 1);
+        } elseif (strlen($digits) === 10) {
+            $digits = '7' . $digits;
+        }
+        if (strlen($digits) !== 11 || !str_starts_with($digits, '7')) {
+            return null;
+        }
+
+        return $digits;
+    }
+
     /**
      * @param array{value: string, currency: string} $amount
      * @return array<string, mixed>|null
      */
     private function buildReceipt(Payment $payment, string $description, array $amount): ?array
     {
-        if (!$this->sendReceipt) {
-            return null;
-        }
-
+        // В кабинете магазина включены чеки 54-ФЗ. Без receipt ЮKassa отвечает
+        // «Receipt is missing or illegal».
         $user = $payment->getUser();
         $customer = [];
         $email = trim((string) $user?->getEmail());
-        if ($email !== '') {
+        if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $customer['email'] = $email;
         }
-        $phone = preg_replace('/\D+/', '', (string) $user?->getPhone()) ?? '';
-        if ($customer === [] && $phone !== '') {
+        $phone = $this->receiptPhone((string) $user?->getPhone());
+        if ($customer === [] && $phone !== null) {
             $customer['phone'] = $phone;
         }
         if ($customer === []) {
