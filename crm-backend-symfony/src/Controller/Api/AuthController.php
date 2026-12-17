@@ -300,14 +300,16 @@ class AuthController extends AbstractController
     {
         $filters = $this->em->getFilters();
         $wasEnabled = $filters->isEnabled('organization');
+        // suspend/restore сохраняет organization_id. disable+enable создаёт пустой
+        // фильтр, и любой следующий запрос к CRM отвечает 500.
         if ($wasEnabled) {
-            $filters->disable('organization');
+            $filters->suspend('organization');
         }
         try {
             return $fn();
         } finally {
-            if ($wasEnabled && !$filters->isEnabled('organization')) {
-                $filters->enable('organization');
+            if ($wasEnabled) {
+                $filters->restore('organization');
             }
         }
     }

@@ -81,14 +81,16 @@ class CurrentUserResolver
     {
         $filters = $this->em->getFilters();
         $wasEnabled = $filters->isEnabled('organization');
+        // suspend/restore, не disable/enable: enable() создаёт новый фильтр
+        // без organization_id, и следующий запрос абонементов падает 500.
         if ($wasEnabled) {
-            $filters->disable('organization');
+            $filters->suspend('organization');
         }
         try {
             return $this->em->getRepository(User::class)->findOneBy(['apiAccessToken' => $token]);
         } finally {
-            if ($wasEnabled && !$filters->isEnabled('organization')) {
-                $filters->enable('organization');
+            if ($wasEnabled) {
+                $filters->restore('organization');
             }
         }
     }
