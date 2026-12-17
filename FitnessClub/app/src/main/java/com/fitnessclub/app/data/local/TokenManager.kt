@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -115,16 +116,6 @@ class TokenManager @Inject constructor(
         }
     }
 
-    /** Сброс сессии без suspend (после провала refresh в Authenticator). */
-    fun clearSessionAsync() {
-        accessToken.value = null
-        refreshToken.value = null
-        userJson.value = null
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-            runCatching { clearAll() }
-        }
-    }
-
     suspend fun getRefreshToken(): String? {
         awaitHydrated()
         return refreshToken.value
@@ -143,7 +134,9 @@ class TokenManager @Inject constructor(
     }
 
     fun isLoggedIn(): Flow<Boolean> {
-        return accessToken.map { !it.isNullOrEmpty() }
+        return combine(accessToken, refreshToken) { access, refresh ->
+            !access.isNullOrBlank() || !refresh.isNullOrBlank()
+        }
     }
 
     /** Есть сохранённый refresh — можно пробовать восстановить сессию. */

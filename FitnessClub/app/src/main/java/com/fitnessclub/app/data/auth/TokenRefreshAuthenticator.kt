@@ -17,7 +17,8 @@ import javax.inject.Singleton
 
 /**
  * Если сервер отклонил access, тихо обновляем пару через refresh и повторяем запрос.
- * Сессию стираем только когда сервер явно отклонил refresh.
+ * Сессию не стираем: выход только по кнопке «Выйти». Неудачный refresh оставляет
+ * сохранённые токены, следующий запрос попробует обновить их снова.
  */
 @Singleton
 class TokenRefreshAuthenticator @Inject constructor(
@@ -80,8 +81,7 @@ class TokenRefreshAuthenticator @Inject constructor(
                         .build()
                 }
                 issued.invalidateSession -> {
-                    Log.w(TAG, "Refresh отклонён сервером — нужен повторный вход")
-                    tokenManager.clearSessionAsync()
+                    Log.w(TAG, "Refresh отклонён сервером — сессию на телефоне оставляем")
                     null
                 }
                 else -> {

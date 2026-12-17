@@ -36,8 +36,8 @@ android {
         applicationId = "ru.worldcashfit.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 48
-        versionName = "1.3.8"
+        versionCode = 49
+        versionName = "1.3.9"
 
         multiDexEnabled = true
         multiDexKeepProguard = file("multidex-config.pro")

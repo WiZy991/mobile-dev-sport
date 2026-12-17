@@ -246,7 +246,9 @@ class AuthController extends AbstractController
             return $this->json(['error' => 'Требуется refresh-токен', 'code' => 'missing_refresh'], 401);
         }
 
-        $user = $this->em->getRepository(User::class)->findOneBy(['apiRefreshToken' => $refresh]);
+        $user = $this->withoutOrganizationFilter(
+            fn () => $this->em->getRepository(User::class)->findOneBy(['apiRefreshToken' => $refresh]),
+        );
         if ($user === null || $user->isBlocked()) {
             return $this->json(['error' => 'Недействительный refresh-токен', 'code' => 'invalid_refresh'], 401);
         }
@@ -272,12 +274,42 @@ class AuthController extends AbstractController
             return null;
         }
 
-        $byAccess = $this->em->getRepository(User::class)->findOneBy(['apiAccessToken' => $bearer]);
+        $byAccess = $this->withoutOrganizationFilter(
+            fn () => $this->em->getRepository(User::class)->findOneBy(['apiAccessToken' => $bearer]),
+        );
         if ($byAccess !== null) {
             return $byAccess;
         }
 
-        return $this->em->getRepository(User::class)->findOneBy(['apiRefreshToken' => $bearer]);
+        return $this->withoutOrganizationFilter(
+            fn () => $this->em->getRepository(User::class)->findOneBy(['apiRefreshToken' => $bearer]),
+        );
+    }
+
+    /**
+     * Токен сессии ищется по всему users, без фильтра организации.
+     * На /auth/refresh в заголовке refresh, а не access: резолвер организации
+     * не находит пользователя и включает чужой organization_id — тогда свой
+     * refresh выглядит как invalid_refresh и приложение выкидывает на вход.
+     *
+     * @template T
+     * @param callable(): T $fn
+     * @return T
+     */
+    private function withoutOrganizationFilter(callable $fn): mixed
+    {
+        $filters = $this->em->getFilters();
+        $wasEnabled = $filters->isEnabled('organization');
+        if ($wasEnabled) {
+            $filters->disable('organization');
+        }
+        try {
+            return $fn();
+        } finally {
+            if ($wasEnabled && !$filters->isEnabled('organization')) {
+                $filters->enable('organization');
+            }
+        }
     }
 
     private function extractBearerToken(Request $request): ?string

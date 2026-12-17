@@ -38,7 +38,7 @@ class CurrentUserResolver
             ];
         }
 
-        $user = $this->em->getRepository(User::class)->findOneBy(['apiAccessToken' => $token]);
+        $user = $this->findUserByAccessToken($token);
         if ($user === null) {
             return [
                 'user' => null,
@@ -75,5 +75,21 @@ class CurrentUserResolver
         }
 
         return null;
+    }
+
+    private function findUserByAccessToken(string $token): ?User
+    {
+        $filters = $this->em->getFilters();
+        $wasEnabled = $filters->isEnabled('organization');
+        if ($wasEnabled) {
+            $filters->disable('organization');
+        }
+        try {
+            return $this->em->getRepository(User::class)->findOneBy(['apiAccessToken' => $token]);
+        } finally {
+            if ($wasEnabled && !$filters->isEnabled('organization')) {
+                $filters->enable('organization');
+            }
+        }
     }
 }

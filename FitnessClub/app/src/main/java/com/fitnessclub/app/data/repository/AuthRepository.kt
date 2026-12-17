@@ -501,8 +501,9 @@ class AuthRepository @Inject constructor(
     fun isLoggedIn(): Flow<Boolean> = tokenManager.isLoggedIn()
 
     /**
-     * Старт приложения: подтянуть сессию с диска и обновить access через refresh.
-     * Невалидный refresh → очистка (обычный логин). Сетевой сбой при живом access → остаёмся в аккаунте.
+     * Старт приложения: подтянуть сессию с диска и по возможности обновить access.
+     * Ошибка refresh, 401 и офлайн сессию не стирают. Сброс — только «Выйти»
+     * или удаление приложения (DataStore живёт в файлах приложения).
      */
     suspend fun bootstrapSession() {
         tokenManager.awaitHydrated()
@@ -510,22 +511,9 @@ class AuthRepository @Inject constructor(
         if (refresh.isEmpty()) {
             return
         }
-        when (val result = restoreSessionOnce(refresh)) {
+        when (restoreSessionOnce(refresh)) {
             is ApiResult.Success -> Unit
-            is ApiResult.Error -> {
-                val unauthorized = result.code == 401 ||
-                    result.authCode == "invalid_refresh" ||
-                    result.authCode == "token_expired" ||
-                    result.authCode == "invalid_token"
-                if (unauthorized) {
-                    tokenManager.clearAll()
-                    return
-                }
-                // Офлайн / 5xx: если access уже в памяти с диска — считаем залогиненным.
-                if (tokenManager.peekAccessToken().isNullOrBlank()) {
-                    tokenManager.clearAll()
-                }
-            }
+            is ApiResult.Error -> Unit
             is ApiResult.Loading -> Unit
         }
     }

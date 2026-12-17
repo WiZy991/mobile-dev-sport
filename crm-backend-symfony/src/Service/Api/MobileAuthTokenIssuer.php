@@ -26,7 +26,10 @@ final class MobileAuthTokenIssuer
             ->setApiAccessToken($accessToken)
             ->setApiAccessTokenExpiresAt(null);
 
-        if ($rotateRefresh || $user->getApiRefreshToken() === null || $user->getApiRefreshToken() === '') {
+        // $rotateRefresh намеренно игнорируется. Иначе повторный вход затирает refresh,
+        // следующий запуск получает invalid_refresh и выкидывает из аккаунта.
+        // Новый refresh — только если его ещё нет. Сброс — revokeSession() при «Выйти».
+        if ($user->getApiRefreshToken() === null || $user->getApiRefreshToken() === '') {
             $user->setApiRefreshToken(bin2hex(random_bytes(32)));
         }
 

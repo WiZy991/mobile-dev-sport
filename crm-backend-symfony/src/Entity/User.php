@@ -79,7 +79,7 @@ class User implements TenantAware
     #[ORM\Column(name: 'password_hash', type: 'string', length: 255, nullable: true)]
     private ?string $passwordHash = null;
 
-    /** Одноразовый refresh для мобильного клиента (Bearer в POST /auth/refresh). */
+    /** Refresh мобильного клиента. Живёт до «Выйти», не ротируется при входе и refresh. */
     #[ORM\Column(name: 'api_refresh_token', type: 'string', length: 64, nullable: true)]
     private ?string $apiRefreshToken = null;
 
