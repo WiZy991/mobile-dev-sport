@@ -7,9 +7,8 @@ namespace App\Service\Auth;
 use App\Entity\PasswordResetToken;
 use App\Entity\StaffUser;
 use App\Entity\User;
-use App\Service\Mail\CeleryMailPublisher;
+use App\Service\Notification\ClientEmailNotifier;
 use Doctrine\ORM\EntityManagerInterface;
-use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
@@ -23,9 +22,8 @@ final class PasswordResetService
 
     public function __construct(
         private readonly EntityManagerInterface $em,
-        private readonly CeleryMailPublisher $mailPublisher,
+        private readonly ClientEmailNotifier $emailNotifier,
         private readonly UserPasswordHasherInterface $passwordHasher,
-        private readonly LoggerInterface $logger,
         #[Autowire('%env(default:mail_public_origin_default:DEFAULT_URI)%')]
         private readonly string $publicSiteOrigin = 'https://worldcashfit.ru',
     ) {
@@ -84,14 +82,7 @@ final class PasswordResetService
             . '<p>Если кнопка не открывается, скопируйте ссылку:<br>' . $safeLink . '</p>'
             . '<p>Если вы не просили восстановить пароль, просто проигнорируйте это письмо.</p>';
 
-        try {
-            $this->mailPublisher->enqueuePasswordReset($email, $subject, $body, $html);
-        } catch (\Throwable $e) {
-            $this->logger->error('Password reset email enqueue failed (redis/celery)', [
-                'email' => $email,
-                'error' => $e->getMessage(),
-            ]);
-        }
+        $this->emailNotifier->send($email, $subject, $body, $html);
     }
 
     public function resetByCode(string $email, string $code, string $newPassword, string $audience): ?string

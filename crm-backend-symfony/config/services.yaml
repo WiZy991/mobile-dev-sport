@@ -42,20 +42,17 @@ parameters:
     yookassa_vat_code_default: 1
     apple_sign_in_client_id_default: 'co.worldcashbox.WorldFintess'
     default_organization_slug_default: 'demo'
-    mail_from_default: 'noreply@worldcashfit.ru'
+    mail_from_default: 'info@gymroom.ru'
     mail_public_origin_default: 'https://worldcashfit.ru'
-    mail_from_name_default: 'WorldCashFit'
+    mail_from_name_default: 'GymRoom'
     mail_enabled_default: '1'
     yandex_smartcaptcha_server_key_default: ''
     yandex_smartcaptcha_enabled_default: '0'
-    smtp_host_default: 'mail'
-    smtp_port_default: '25'
-    smtp_user_default: ''
+    smtp_host_default: 'smtp.mail.ru'
+    smtp_port_default: '465'
+    smtp_user_default: 'info@gymroom.ru'
     smtp_password_default: ''
-    smtp_encryption_default: 'none'
-    redis_host_default: 'redis'
-    redis_port_default: '6379'
-    celery_queue_default: 'celery'
+    smtp_encryption_default: 'ssl'
     yandex_metrika_id_default: 0
     sber_id_redirect_uri_default: ''
     access_gate_token_default: ''
@@ -256,15 +253,6 @@ services:
             $smtpUser: '%env(default:smtp_user_default:SMTP_USER)%'
             $smtpPassword: '%env(default:smtp_password_default:SMTP_PASSWORD)%'
             $smtpEncryption: '%env(default:smtp_encryption_default:SMTP_ENCRYPTION)%'
-            $enabled: '%env(bool:default:mail_enabled_default:MAIL_ENABLED)%'
-
-    App\Service\Mail\CeleryMailPublisher:
-        arguments:
-            $redisHost: '%env(default:redis_host_default:REDIS_HOST)%'
-            $redisPort: '%env(int:default:redis_port_default:REDIS_PORT)%'
-            $queue: '%env(default:celery_queue_default:CELERY_QUEUE)%'
-            $mailFrom: '%env(default:mail_from_default:MAIL_FROM)%'
-            $mailFromName: '%env(default:mail_from_name_default:MAIL_FROM_NAME)%'
             $enabled: '%env(bool:default:mail_enabled_default:MAIL_ENABLED)%'
 
     # add more service definitions when explicit configuration is needed

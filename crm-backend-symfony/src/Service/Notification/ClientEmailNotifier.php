@@ -7,8 +7,7 @@ namespace App\Service\Notification;
 use Psr\Log\LoggerInterface;
 
 /**
- * Исходящая почта клуба: свой SMTP (в Docker — контейнер mail/Postfix),
- * без Gmail/Yandex и без SMSC.
+ * Исходящая почта клуба через SMTP ящика info@gymroom.ru (Mail.ru).
  */
 final class ClientEmailNotifier
 {
@@ -25,7 +24,7 @@ final class ClientEmailNotifier
     ) {
     }
 
-    public function send(string $to, string $subject, string $body): void
+    public function send(string $to, string $subject, string $body, ?string $html = null): void
     {
         if (!$this->enabled) {
             return;
@@ -36,26 +35,27 @@ final class ClientEmailNotifier
             return;
         }
 
-        $from = $this->mailFrom ?: 'noreply@worldcashfit.ru';
-        $fromName = $this->mailFromName ?: 'WorldCashFit';
+        $from = $this->mailFrom ?: 'info@gymroom.ru';
+        $fromName = $this->mailFromName ?: 'GymRoom';
 
         $host = trim((string) $this->smtpHost);
-        $port = $this->smtpPort > 0 ? $this->smtpPort : 25;
+        if ($host === '') {
+            $host = 'smtp.mail.ru';
+        }
+        $port = $this->smtpPort > 0 ? $this->smtpPort : 465;
         $enc = strtolower(trim($this->smtpEncryption));
+        if ($enc === '') {
+            $enc = 'ssl';
+        }
 
-        if ($host !== '' && $this->sendViaSmtp($host, $port, $enc, $from, $fromName, $to, $subject, $body)) {
+        if ($this->sendViaSmtp($host, $port, $enc, $from, $fromName, $to, $subject, $body, $html)) {
             return;
         }
 
-        // Свой Postfix в Docker (сервис mail). SMSC и PHP mail() не используем.
-        if ($host !== 'mail' && $this->sendViaSmtp('mail', 25, 'none', $from, $fromName, $to, $subject, $body)) {
-            return;
-        }
-
-        $this->logger?->error('Outgoing mail failed: check the mail container and DNS (SPF/DKIM)', [
+        $this->logger?->error('Outgoing mail failed', [
             'to' => $to,
             'subject' => $subject,
-            'smtp_host' => $host !== '' ? $host : 'mail',
+            'smtp_host' => $host,
         ]);
     }
 
@@ -68,6 +68,7 @@ final class ClientEmailNotifier
         string $to,
         string $subject,
         string $body,
+        ?string $html = null,
     ): bool {
         $useSsl = in_array($encryption, ['ssl', 'smtps'], true);
         $useTls = in_array($encryption, ['tls', 'starttls'], true);
@@ -93,14 +94,15 @@ final class ClientEmailNotifier
 
         try {
             $this->smtpExpect($socket, [220]);
-            $this->smtpCommand($socket, 'EHLO worldcashfit.ru', [250]);
+            $ehloDomain = substr(strrchr($from, '@') ?: '@gymroom.ru', 1) ?: 'gymroom.ru';
+            $this->smtpCommand($socket, 'EHLO ' . $ehloDomain, [250]);
 
             if ($useTls) {
                 $this->smtpCommand($socket, 'STARTTLS', [220]);
                 if (!stream_socket_enable_crypto($socket, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)) {
                     throw new \RuntimeException('STARTTLS failed');
                 }
-                $this->smtpCommand($socket, 'EHLO worldcashfit.ru', [250]);
+                $this->smtpCommand($socket, 'EHLO ' . $ehloDomain, [250]);
             }
 
             $user = trim((string) $this->smtpUser);
@@ -115,7 +117,7 @@ final class ClientEmailNotifier
             $this->smtpCommand($socket, 'RCPT TO:<' . $to . '>', [250, 251]);
             $this->smtpCommand($socket, 'DATA', [354]);
 
-            $domain = substr(strrchr($from, '@') ?: '@worldcashfit.ru', 1) ?: 'worldcashfit.ru';
+            $domain = substr(strrchr($from, '@') ?: '@gymroom.ru', 1) ?: 'gymroom.ru';
             $messageId = sprintf('<%s@%s>', bin2hex(random_bytes(12)), $domain);
             $message = implode("\r\n", [
                 'From: ' . $this->formatAddress($fromName, $from),
@@ -124,12 +126,8 @@ final class ClientEmailNotifier
                 'Date: ' . gmdate('D, d M Y H:i:s') . ' +0000',
                 'Message-ID: ' . $messageId,
                 'MIME-Version: 1.0',
-                'Content-Type: text/plain; charset=UTF-8',
-                'Content-Transfer-Encoding: 8bit',
                 'Auto-Submitted: auto-generated',
-                '',
-                $body,
-                '',
+                $this->mimeBody($body, $html),
             ]);
             fwrite($socket, $message . "\r\n.\r\n");
             $this->smtpExpect($socket, [250]);
@@ -178,5 +176,35 @@ final class ClientEmailNotifier
         $safeName = str_replace(['"', "\r", "\n"], '', $name);
 
         return '"' . $safeName . '" <' . $email . '>';
+    }
+
+    private function mimeBody(string $text, ?string $html): string
+    {
+        $text = str_replace(["\r\n", "\r"], "\n", $text);
+        $html = $html !== null ? str_replace(["\r\n", "\r"], "\n", $html) : null;
+        if ($html === null || trim($html) === '') {
+            $payload = "Content-Type: text/plain; charset=UTF-8\r\n"
+                . "Content-Transfer-Encoding: 8bit\r\n\r\n"
+                . str_replace("\n", "\r\n", $text);
+        } else {
+            $boundary = 'b' . bin2hex(random_bytes(8));
+            $payload = 'Content-Type: multipart/alternative; boundary="' . $boundary . "\"\r\n\r\n"
+                . '--' . $boundary . "\r\n"
+                . "Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n"
+                . str_replace("\n", "\r\n", $text) . "\r\n"
+                . '--' . $boundary . "\r\n"
+                . "Content-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n"
+                . str_replace("\n", "\r\n", $html) . "\r\n"
+                . '--' . $boundary . '--';
+        }
+
+        $lines = explode("\r\n", $payload);
+        foreach ($lines as $i => $line) {
+            if (str_starts_with($line, '.')) {
+                $lines[$i] = '.' . $line;
+            }
+        }
+
+        return implode("\r\n", $lines);
     }
 }
