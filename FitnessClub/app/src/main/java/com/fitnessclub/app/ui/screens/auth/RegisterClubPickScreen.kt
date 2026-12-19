@@ -61,6 +61,7 @@ import com.fitnessclub.app.data.catalog.LocalSubscriptionCatalog
 import com.fitnessclub.app.data.config.Brand
 import com.fitnessclub.app.data.model.SubscriptionPlan
 import com.fitnessclub.app.ui.components.BrandHeader
+import com.fitnessclub.app.ui.components.LoadErrorState
 import com.fitnessclub.app.ui.theme.Primary
 import com.fitnessclub.app.ui.theme.PrimaryVariant
 import java.text.NumberFormat
@@ -82,6 +83,7 @@ fun RegisterClubPickScreen(
     apiClubs: List<ClubItem> = emptyList(),
     clubsLoading: Boolean = false,
     clubsLoadError: String? = null,
+    onRetryClubs: () -> Unit = {},
     isSubmitting: Boolean = false,
     submitError: String? = null,
     phoneRegistration: Boolean = false,
@@ -160,11 +162,19 @@ fun RegisterClubPickScreen(
                         .align(Alignment.CenterHorizontally)
                         .padding(24.dp),
                 )
-                venues.isEmpty() && !clubsLoadError.isNullOrBlank() -> Text(
-                    text = clubsLoadError,
-                    color = Color.White,
-                    modifier = Modifier.padding(16.dp),
-                )
+                venues.isEmpty() && !clubsLoadError.isNullOrBlank() -> {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
+                        LoadErrorState(
+                            message = clubsLoadError,
+                            onRetry = onRetryClubs,
+                            expanded = false,
+                        )
+                    }
+                }
                 venues.isEmpty() -> Text(
                     text = "Нет залов. Отметьте «Показывать в приложении» у залов в CRM.",
                     color = Color.White.copy(0.9f),

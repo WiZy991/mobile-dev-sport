@@ -1,7 +1,5 @@
 package com.fitnessclub.app.ui.screens.profile
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,6 +46,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.fitnessclub.app.ui.theme.Primary
+import com.fitnessclub.app.ui.util.openUrgentSupport
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,8 +61,30 @@ fun ContractDataScreen(
     }
     val context = LocalContext.current
     var showAdminDialog by remember { mutableStateOf(false) }
+    var showConfirmDialog by remember { mutableStateOf(false) }
     val dateMask = remember { DateDotsVisualTransformation() }
     val locked = uiState.readOnly
+
+    if (showConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showConfirmDialog = false },
+            title = { Text("Внимание!") },
+            text = {
+                Text("Проверьте корректность введенных данных. Внести в них изменения можно будет только через администратора.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showConfirmDialog = false
+                        viewModel.save()
+                    },
+                ) { Text("Все верно") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmDialog = false }) { Text("Хочу проверить") }
+            },
+        )
+    }
 
     if (showAdminDialog) {
         AlertDialog(
@@ -74,7 +95,7 @@ fun ContractDataScreen(
                 TextButton(
                     onClick = {
                         showAdminDialog = false
-                        openClubContact(context, uiState.supportPhone, uiState.supportEmail)
+                        openUrgentSupport(context, uiState.supportPhone, uiState.supportEmail)
                     },
                 ) { Text("Связаться") }
             },
@@ -103,57 +124,12 @@ fun ContractDataScreen(
                 ),
             )
         },
-        bottomBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 8.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                uiState.error?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
-                if (locked) {
-                    Button(
-                        onClick = { showAdminDialog = true },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Primary),
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Text("Внести изменения", fontWeight = FontWeight.SemiBold)
-                    }
-                } else {
-                    Button(
-                        onClick = { viewModel.save() },
-                        enabled = !uiState.isSaving && !uiState.isLoading,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Primary),
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        if (uiState.isSaving) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.height(22.dp).width(22.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                        } else {
-                            Text("Сохранить", fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
-        },
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -172,6 +148,7 @@ fun ContractDataScreen(
                 label = "ФИО",
                 enabled = !locked,
                 error = uiState.fieldErrors["name"],
+                minLines = 2,
             )
             ContractField(
                 value = uiState.birthDigits,
@@ -209,6 +186,7 @@ fun ContractDataScreen(
                 label = "Кем выдан",
                 enabled = !locked,
                 error = uiState.fieldErrors["issuedBy"],
+                minLines = 2,
             )
             ContractField(
                 value = uiState.issueDigits,
@@ -226,7 +204,45 @@ fun ContractDataScreen(
                 label = "Адрес прописки",
                 enabled = !locked,
                 error = uiState.fieldErrors["address"],
+                minLines = 3,
             )
+            uiState.error?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            if (locked) {
+                Button(
+                    onClick = { showAdminDialog = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Primary),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text("Внести изменения", fontWeight = FontWeight.SemiBold)
+                }
+            } else {
+                Button(
+                    onClick = {
+                        if (viewModel.validateBeforeSave()) showConfirmDialog = true
+                    },
+                    enabled = !uiState.isSaving && !uiState.isLoading,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Primary),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    if (uiState.isSaving) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.height(22.dp).width(22.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    } else {
+                        Text("Сохранить", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
             Spacer(Modifier.height(8.dp))
         }
     }
@@ -243,6 +259,7 @@ private fun ContractField(
     keyboardType: KeyboardType = KeyboardType.Text,
     visualTransformation: androidx.compose.ui.text.input.VisualTransformation? = null,
     placeholder: String? = null,
+    minLines: Int = 1,
 ) {
     val shown = if (!enabled && visualTransformation == null && value.length == 8 && value.all(Char::isDigit)) {
         DateDotsVisualTransformation.formatDateDots(value)
@@ -255,7 +272,9 @@ private fun ContractField(
         label = { Text(label) },
         placeholder = placeholder?.let { { Text(it) } },
         modifier = modifier,
-        singleLine = true,
+        singleLine = minLines == 1,
+        minLines = minLines,
+        maxLines = if (minLines == 1) 1 else Int.MAX_VALUE,
         enabled = enabled,
         readOnly = !enabled,
         isError = error != null,
@@ -271,11 +290,3 @@ private fun ContractField(
     )
 }
 
-private fun openClubContact(context: android.content.Context, phone: String?, email: String?) {
-    val intent = when {
-        !phone.isNullOrBlank() -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:${phone.filter { it.isDigit() || it == '+' }}"))
-        !email.isNullOrBlank() -> Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$email"))
-        else -> Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))
-    }
-    runCatching { context.startActivity(intent) }
-}

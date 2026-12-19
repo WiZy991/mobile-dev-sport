@@ -14,9 +14,9 @@
             <input type="text" name="name" class="form-control" value="{{ name }}" required>
         </div>
         <div class="mb-3">
-            <label class="form-label">Slug (латиница, для API и идентификации)</label>
+            <label class="form-label">Короткое имя (латиница)</label>
             <input type="text" name="slug" class="form-control" value="{{ slug }}" required pattern="[a-z0-9-]+">
-            <div class="form-text">Например: <code>fitpower</code>. Мобильное приложение может передавать заголовок <code>X-Organization-Slug</code>.</div>
+            <div class="form-text">Например: fitpower.</div>
         </div>
         <div class="row">
             <div class="col-md-6 mb-3">

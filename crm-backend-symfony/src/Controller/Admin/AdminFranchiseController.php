@@ -197,7 +197,7 @@ class AdminFranchiseController extends AbstractController
         $club->setGatewayToken($this->generateToken());
         $this->em->flush();
 
-        $this->addFlash('success', 'Сгенерирован новый токен шлюза. Скопируйте и сохраните в config.ini шлюза в клубе — старый токен больше не работает.');
+        $this->addFlash('success', 'Сгенерирован новый токен шлюза. Скопируйте и сохраните его в настройках компьютера клуба — старый токен больше не работает.');
 
         return $this->redirectToRoute('admin_franchise_edit', ['id' => $club->getId()]);
     }

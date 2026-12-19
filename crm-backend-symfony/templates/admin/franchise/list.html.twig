@@ -10,14 +10,12 @@
 
     <div class="content-card">
         <p class="small text-secondary mb-3">
-            Каждый клуб — отдельный экземпляр PERCo в локальной сети. Установлен ПК-шлюз
-            (<code>scripts/turnstile_gateway/gateway.py</code>), он держит long-poll к CRM
-            и сам открывает турникет. Облачной CRM достаточно знать <em>токен шлюза</em>,
-            а локальные IP/логин/пароль PERCo лежат у шлюза в <code>config.ini</code>.
+            Каждый клуб подключён к своей системе доступа. Компьютер в клубе открывает турникет,
+            а CRM хранит токен этого компьютера.
         </p>
 
         {% if rows is empty %}
-            <div class="alert alert-warning small mb-0">Клубы не созданы. Добавьте их в БД (миграции/импорт).</div>
+            <div class="alert alert-warning small mb-0">Клубы ещё не добавлены.</div>
         {% else %}
         <div class="table-responsive">
             <table class="table table-sm table-dark align-middle mb-0">

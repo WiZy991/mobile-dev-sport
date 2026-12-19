@@ -19,6 +19,8 @@ final class EmailVerificationService
     ) {
     }
 
+    public const VERIFICATION_REQUIRED_MESSAGE = 'Мы отправили письмо на ваш email. Подтвердите адрес по ссылке из письма, затем войдите в аккаунт.';
+
     public function sendConfirmation(User $user): void
     {
         $email = trim($user->getEmail());
@@ -43,13 +45,27 @@ final class EmailVerificationService
         );
     }
 
+    /** Повторно шлёт письмо, только если прошлой ссылки нет или она уже истекла. */
+    public function ensureConfirmationSent(User $user): void
+    {
+        if ($user->isEmailVerified()) {
+            return;
+        }
+        $token = trim((string) $user->getEmailVerifyToken());
+        $expires = $user->getEmailVerifyTokenExpiresAt();
+        if ($token !== '' && $expires !== null && $expires > new \DateTimeImmutable()) {
+            return;
+        }
+        $this->sendConfirmation($user);
+    }
+
     public function confirmByToken(string $token): bool
     {
         $token = trim($token);
         if ($token === '') {
             return false;
         }
-        $user = $this->em->getRepository(User::class)->findOneBy(['emailVerifyToken' => $token]);
+        $user = $this->findUserByVerifyToken($token);
         if (!$user instanceof User) {
             return false;
         }
@@ -64,5 +80,24 @@ final class EmailVerificationService
         $this->em->flush();
 
         return true;
+    }
+
+    private function findUserByVerifyToken(string $token): ?User
+    {
+        $filters = $this->em->getFilters();
+        $suspended = false;
+        if ($filters->isEnabled('organization')) {
+            $filters->suspend('organization');
+            $suspended = true;
+        }
+        try {
+            $user = $this->em->getRepository(User::class)->findOneBy(['emailVerifyToken' => $token]);
+
+            return $user instanceof User ? $user : null;
+        } finally {
+            if ($suspended) {
+                $filters->restore('organization');
+            }
+        }
     }
 }

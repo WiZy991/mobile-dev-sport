@@ -10,7 +10,6 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +35,7 @@ import com.fitnessclub.app.data.config.AppDistribution
 import com.fitnessclub.app.data.local.AppLanguage
 import com.fitnessclub.app.data.local.ThemeMode
 import com.fitnessclub.app.ui.components.GeneralFeedbackDialog
+import com.fitnessclub.app.ui.components.LoadErrorState
 import com.fitnessclub.app.ui.theme.Primary
 import androidx.compose.ui.res.stringResource
 
@@ -63,9 +63,6 @@ fun SettingsScreen(
         LegalLinks.open(type, onOpenLegalPdf, onOpenLegalDocument)
     }
 
-    LaunchedEffect(settingsState.notificationsError) {
-        settingsState.notificationsError?.let { snackbarHostState.showSnackbar(it) }
-    }
 
     DisposableEffect(Unit) {
         viewModel.refreshBiometricUi()
@@ -96,6 +93,14 @@ fun SettingsScreen(
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
         ) {
+            settingsState.notificationsError?.let { err ->
+                LoadErrorState(
+                    message = err,
+                    onRetry = viewModel::loadNotificationSettings,
+                    expanded = false,
+                )
+            }
+
             // Notifications section
             SettingsSection(title = "Уведомления") {
                 SwitchSettingItem(

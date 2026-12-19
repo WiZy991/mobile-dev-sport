@@ -48,6 +48,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import com.fitnessclub.app.ui.components.LoadErrorState
+import com.fitnessclub.app.ui.components.isConnectionError
 import com.fitnessclub.app.ui.screens.help.HelpViewModel
 import com.fitnessclub.app.ui.screens.help.SupportCategories
 import com.fitnessclub.app.ui.theme.Primary
@@ -323,11 +325,18 @@ private fun NetworkFeedbackForm(
     )
 
     helpState.errorMessage?.let { err ->
-        Text(
-            text = err,
-            color = MaterialTheme.colorScheme.error,
-            style = MaterialTheme.typography.bodyMedium,
-        )
+        if (isConnectionError(err)) {
+            LoadErrorState(
+                message = err,
+                expanded = false,
+            )
+        } else {
+            Text(
+                text = err,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
     }
 
     helpState.successMessage?.let { ok ->

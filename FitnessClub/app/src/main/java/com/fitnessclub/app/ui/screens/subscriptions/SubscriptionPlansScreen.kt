@@ -32,6 +32,8 @@ import com.fitnessclub.app.data.config.LegalPdfAsset
 import com.fitnessclub.app.data.model.SubscriptionPlan
 import com.fitnessclub.app.payment.rememberYooKassaPaymentLauncher
 import com.fitnessclub.app.payment.startOnlinePayment
+import com.fitnessclub.app.ui.components.LoadErrorState
+import com.fitnessclub.app.ui.components.isConnectionError
 import com.fitnessclub.app.ui.screens.legal.LegalPdfScreen
 import com.fitnessclub.app.ui.theme.AccentOrange
 import com.fitnessclub.app.ui.theme.AppShapes
@@ -115,32 +117,34 @@ fun SubscriptionPlansScreen(
         ) {
             if (uiState.isLoading) {
                 CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-            } else if (uiState.error != null) {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Icon(
-                        Icons.Default.Error,
-                        contentDescription = null,
-                        modifier = Modifier.size(64.dp),
-                        tint = Error
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(uiState.error!!, style = MaterialTheme.typography.bodyLarge)
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Button(onClick = { viewModel.loadPlans() }) {
-                        Text("Повторить")
-                    }
-                }
+            } else if (uiState.error != null && uiState.plans.isEmpty()) {
+                LoadErrorState(
+                    message = uiState.error!!,
+                    onRetry = { viewModel.loadPlans() },
+                )
             } else {
                 LazyColumn(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.background(MaterialTheme.colorScheme.background),
                 ) {
+                    if (uiState.error != null && isConnectionError(uiState.error!!)) {
+                        item {
+                            LoadErrorState(
+                                message = uiState.error!!,
+                                onRetry = { viewModel.loadPlans() },
+                                expanded = false,
+                            )
+                        }
+                    } else if (uiState.error != null) {
+                        item {
+                            Text(
+                                text = uiState.error!!,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
                     item {
                         Card(
                             onClick = onChangeClub,

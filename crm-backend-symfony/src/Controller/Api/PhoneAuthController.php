@@ -116,7 +116,20 @@ class PhoneAuthController extends AbstractController
         }
 
         if (isset($result['user']) && $result['user'] instanceof User) {
-            return $this->json($this->mobileTokens->issue($result['user'], true));
+            $user = $result['user'];
+            if (!$user->isEmailVerified()) {
+                try {
+                    $this->emailVerification->ensureConfirmationSent($user);
+                } catch (\Throwable) {
+                }
+
+                return $this->json([
+                    'error' => EmailVerificationService::VERIFICATION_REQUIRED_MESSAGE,
+                    'code' => 'email_verification_required',
+                ], 403);
+            }
+
+            return $this->json($this->mobileTokens->issue($user, true));
         }
 
         return $this->json([
@@ -164,6 +177,18 @@ class PhoneAuthController extends AbstractController
             && !$existing->isBlocked()
             && PhoneNormalizer::national10($existing->getPhone()) === PhoneNormalizer::national10($verifiedPhone)
         ) {
+            if (!$existing->isEmailVerified()) {
+                try {
+                    $this->emailVerification->ensureConfirmationSent($existing);
+                } catch (\Throwable) {
+                }
+
+                return $this->json([
+                    'exists' => true,
+                    'error' => EmailVerificationService::VERIFICATION_REQUIRED_MESSAGE,
+                    'code' => 'email_verification_required',
+                ], 403);
+            }
             $this->otp->consumeRegistrationTicket($ticket);
 
             return $this->json(['exists' => true] + $this->mobileTokens->issue($existing, true));
@@ -172,7 +197,7 @@ class PhoneAuthController extends AbstractController
         return $this->json([
             'exists' => true,
             'masked_phone' => PhoneNormalizer::mask($existing->getPhone()),
-            'message' => 'Аккаунт с этой почтой уже есть. Обратитесь в поддержку, чтобы восстановить доступ и сменить телефон.',
+            'message' => 'Такой телефон или email уже используются. Пожалуйста, используйте «Вход». Если не помните пароль — войдите с помощью SMS или восстановите пароль.',
         ]);
     }
 
@@ -197,7 +222,7 @@ class PhoneAuthController extends AbstractController
         }
         if ($this->findUserByEmail($email) !== null) {
             return $this->json([
-                'error' => 'Аккаунт с этой почтой уже есть',
+                'error' => 'Такой телефон или email уже используются. Пожалуйста, используйте «Вход». Если не помните пароль — войдите с помощью SMS или восстановите пароль.',
                 'code' => 'email_taken',
             ], 409);
         }
@@ -209,8 +234,11 @@ class PhoneAuthController extends AbstractController
         }
 
         $phone = $challenge->getPhone();
-        if ($this->otp->findUserByPhone($phone) !== null) {
-            return $this->json(['error' => 'Этот номер уже зарегистрирован', 'code' => 'phone_taken'], 409);
+        if ($this->otp->findUserByPhoneIncludingBlocked($phone) !== null) {
+            return $this->json([
+                'error' => 'Такой телефон или email уже используются. Пожалуйста, используйте «Вход». Если не помните пароль — войдите с помощью SMS или восстановите пароль.',
+                'code' => 'phone_taken',
+            ], 409);
         }
 
         $user = (new User())
@@ -257,7 +285,10 @@ class PhoneAuthController extends AbstractController
         } catch (\Throwable) {
         }
 
-        return $this->json($this->mobileTokens->issue($user, true));
+        return $this->json([
+            'error' => EmailVerificationService::VERIFICATION_REQUIRED_MESSAGE,
+            'code' => 'email_verification_required',
+        ], 403);
     }
 
     private function findUserByEmail(string $email): ?User

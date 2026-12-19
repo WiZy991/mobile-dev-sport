@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.fitnessclub.app.data.model.Intensity
 import com.fitnessclub.app.data.model.Training
 import com.fitnessclub.app.data.model.TrainingType
+import com.fitnessclub.app.ui.components.LoadErrorState
 import com.fitnessclub.app.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -85,28 +86,10 @@ fun TrainingDetailsScreen(
                     )
                 }
                 uiState.error != null && uiState.training == null -> {
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ErrorOutline,
-                            contentDescription = null,
-                            modifier = Modifier.size(64.dp),
-                            tint = MaterialTheme.colorScheme.error
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = uiState.error!!,
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Button(onClick = { viewModel.loadTraining(trainingId) }) {
-                            Text("Повторить")
-                        }
-                    }
+                    LoadErrorState(
+                        message = uiState.error!!,
+                        onRetry = { viewModel.loadTraining(trainingId) },
+                    )
                 }
                 uiState.training != null -> {
                     TrainingDetailsContent(

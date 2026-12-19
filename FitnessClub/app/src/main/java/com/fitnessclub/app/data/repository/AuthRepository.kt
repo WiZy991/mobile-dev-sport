@@ -27,6 +27,7 @@ import com.fitnessclub.app.data.model.RegisterRequest
 import com.fitnessclub.app.data.model.SberCallbackRequest
 import com.fitnessclub.app.data.model.SberLoginRequest
 import com.fitnessclub.app.data.model.User
+import com.fitnessclub.app.push.NotificationPermissionPrompt
 import com.google.gson.Gson
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -200,6 +201,8 @@ class AuthRepository @Inject constructor(
             }
             if (response.isSuccessful && response.body() != null) {
                 val authResponse = response.body()!!
+                // До сохранения сессии: иначе автозапрос уведомлений успеет перекрыть экран объяснения.
+                NotificationPermissionPrompt.setupHandled = true
                 tokenManager.saveTokens(authResponse.token, authResponse.refreshToken)
                 tokenManager.saveUser(authResponse.user)
                 onAuthenticated()
@@ -405,20 +408,17 @@ class AuthRepository @Inject constructor(
     }
     
     suspend fun logout() {
-        // Если включён вход по отпечатку, НЕ отзываем сессию на сервере: биовход хранит
-        // refresh-токен и должен работать после «Выйти». Иначе refresh обнуляется и
-        // при входе по отпечатку сервер отвечает «Недействительный refresh-токен».
-        val keepServerSessionForBiometric = biometricLoginStore.hasStoredCredential()
-        if (!keepServerSessionForBiometric) {
-            try {
-                api.logout()
-            } catch (_: Exception) {
-                // Ignore logout errors
-            }
+        // Сначала отзываем сессию на сервере, пока access-токен ещё есть в хранилище.
+        try {
+            api.logout()
+        } catch (_: Exception) {
+            // Локальный выход всё равно выполняем: иначе после ошибки сети сессия останется на телефоне.
         }
-        // Не трогаем BiometricLoginStore: иначе после «Выйти» пропадает вход по отпечатку,
-        // хотя пользователь явно включил его в настройках. Отключение — только из настроек.
+        // Выход сбрасывает и вход по отпечатку. Иначе после «Выйти» можно снова
+        // открыть тот же аккаунт без пароля, и выход перестаёт быть выходом.
+        biometricLoginStore.clear()
         tokenManager.clearAll()
+        NotificationPermissionPrompt.setupHandled = false
     }
 
     /**
@@ -846,7 +846,7 @@ fun ApiResult.Error.isSessionRejected(): Boolean =
         authCode == "user_blocked"
 
 internal fun passwordNotSetHintMessage(): String =
-    "Аккаунт с этим email уже есть в клубе, но пароль ещё не задан.\n\n" +
-        "Пройдите регистрацию с этим email и придумайте пароль — вход откроется сразу."
+    "Аккаунт с этим email уже есть.\n\n" +
+        "Войдите с помощью SMS или восстановите пароль."
 
 internal fun loginPasswordRequiredMessage(): String = "Введите пароль"

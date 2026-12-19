@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.fitnessclub.app.data.api.ClubItem
+import com.fitnessclub.app.ui.components.LoadErrorState
 import com.fitnessclub.app.ui.theme.Primary
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -57,6 +58,13 @@ fun ClubsScreen(
                 ) {
                     CircularProgressIndicator()
                 }
+            }
+            uiState.error != null -> {
+                LoadErrorState(
+                    message = uiState.error!!,
+                    onRetry = viewModel::load,
+                    modifier = Modifier.padding(paddingValues),
+                )
             }
             uiState.clubs.isEmpty() -> {
                 Column(

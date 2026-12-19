@@ -3,6 +3,8 @@ package com.fitnessclub.app.ui.screens.legal
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fitnessclub.app.data.api.FitnessApi
+import com.fitnessclub.app.data.api.NO_CONNECTION_MESSAGE
+import com.fitnessclub.app.data.api.userMessage
 import com.fitnessclub.app.data.config.LegalDocumentType
 import com.fitnessclub.app.data.model.LegalDocumentField
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -56,11 +58,11 @@ class LegalDocumentViewModel @Inject constructor(
                         error = "Документ недоступен (${response.code()})",
                     )
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 _uiState.value = LegalDocumentUiState(
                     isLoading = false,
                     title = document.title,
-                    error = "Ошибка сети. Проверьте подключение к интернету.",
+                    error = e.userMessage(NO_CONNECTION_MESSAGE),
                 )
             }
         }

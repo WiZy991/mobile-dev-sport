@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fitnessclub.app.data.api.ApiResult
 import com.fitnessclub.app.data.repository.AuthRepository
+import com.fitnessclub.app.data.repository.ClubRepository
 import com.fitnessclub.app.ui.screens.auth.nationalDigitsFromPhoneField
 import com.fitnessclub.app.ui.screens.auth.normalizeRussianNationalDigits
 import com.fitnessclub.app.ui.screens.auth.phoneForApi
@@ -30,12 +31,15 @@ data class EditProfileUiState(
     val birthdayDigits: String = "",
     val avatarUrl: String? = null,
     val profileLocked: Boolean = false,
+    val supportPhone: String? = null,
+    val supportEmail: String? = null,
     val error: String? = null
 )
 
 @HiltViewModel
 class EditProfileViewModel @Inject constructor(
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val clubRepository: ClubRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(EditProfileUiState())
@@ -45,9 +49,24 @@ class EditProfileViewModel @Inject constructor(
 
     init {
         loadProfile()
+        loadSupportContacts()
     }
 
-    private fun loadProfile() {
+    private fun loadSupportContacts() {
+        viewModelScope.launch {
+            when (val r = clubRepository.getClubInfo()) {
+                is ApiResult.Success -> _uiState.update {
+                    it.copy(
+                        supportPhone = r.data.phone.trim().takeIf { phone -> phone.isNotEmpty() },
+                        supportEmail = r.data.email.trim().takeIf { email -> email.isNotEmpty() },
+                    )
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    fun loadProfile() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
 

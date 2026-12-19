@@ -64,14 +64,10 @@ fun RegisterSurveyScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .imePadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 8.dp)
-            ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -117,14 +113,8 @@ fun RegisterSurveyScreen(
                     Spacer(Modifier.height(8.dp))
                     Text(it, color = Color(0xFFFFE0B2), style = MaterialTheme.typography.bodyMedium)
                 }
-            }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 10.dp)
-            ) {
+                Spacer(Modifier.height(24.dp))
                 Button(
                     onClick = { if (viewModel.submitSurvey()) onSubmit() },
                     modifier = Modifier
@@ -138,7 +128,7 @@ fun RegisterSurveyScreen(
                 ) {
                     Text("ОТПРАВИТЬ", fontWeight = FontWeight.Bold)
                 }
-            }
+                Spacer(Modifier.height(16.dp))
         }
     }
 }

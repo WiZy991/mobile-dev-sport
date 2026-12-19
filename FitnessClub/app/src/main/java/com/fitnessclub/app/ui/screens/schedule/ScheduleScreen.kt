@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.fitnessclub.app.data.model.Intensity
 import com.fitnessclub.app.data.model.Training
 import com.fitnessclub.app.data.model.TrainingType
+import com.fitnessclub.app.ui.components.LoadErrorState
 import com.fitnessclub.app.ui.theme.*
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -75,7 +76,7 @@ fun ScheduleScreen(
                     modifier = Modifier.align(Alignment.Center)
                 )
             } else if (uiState.error != null && uiState.trainings.isEmpty()) {
-                ErrorState(
+                LoadErrorState(
                     message = uiState.error!!,
                     onRetry = viewModel::refresh
                 )
@@ -362,37 +363,6 @@ fun TrainingCard(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ErrorState(
-    message: String,
-    onRetry: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Icon(
-            imageVector = Icons.Default.ErrorOutline,
-            contentDescription = null,
-            modifier = Modifier.size(64.dp),
-            tint = MaterialTheme.colorScheme.error
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        Button(onClick = onRetry) {
-            Text("Повторить")
         }
     }
 }

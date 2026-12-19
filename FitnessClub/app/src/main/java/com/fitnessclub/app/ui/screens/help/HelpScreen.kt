@@ -41,6 +41,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.fitnessclub.app.data.config.Brand
+import com.fitnessclub.app.ui.components.LoadErrorState
+import com.fitnessclub.app.ui.components.isConnectionError
 import com.fitnessclub.app.ui.theme.Primary
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -178,12 +180,19 @@ fun HelpScreen(
             )
 
             uiState.errorMessage?.let { err ->
-                Text(
-                    text = err,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                if (isConnectionError(err)) {
+                    LoadErrorState(
+                        message = err,
+                        expanded = false,
+                    )
+                } else {
+                    Text(
+                        text = err,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
 
             uiState.successMessage?.let { ok ->
@@ -230,14 +239,11 @@ fun HelpScreen(
                         }
                     }
                     uiState.ticketsError != null -> {
-                        Text(
-                            text = uiState.ticketsError!!,
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodyMedium,
+                        LoadErrorState(
+                            message = uiState.ticketsError!!,
+                            onRetry = { viewModel.loadTickets() },
+                            expanded = false,
                         )
-                        TextButton(onClick = { viewModel.loadTickets() }) {
-                            Text("Повторить")
-                        }
                     }
                     uiState.tickets.isEmpty() -> {
                         Text(

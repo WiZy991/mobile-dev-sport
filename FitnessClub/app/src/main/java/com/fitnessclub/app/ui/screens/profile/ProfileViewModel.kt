@@ -100,7 +100,8 @@ class ProfileViewModel @Inject constructor(
                     is ApiResult.Success -> {
                         _uiState.value = _uiState.value.copy(
                             isLoadingSubscriptions = false,
-                            subscriptions = result.data
+                            subscriptions = result.data,
+                            error = null,
                         )
                     }
                     is ApiResult.Error -> {
@@ -174,6 +175,7 @@ class ProfileViewModel @Inject constructor(
     }
     
     fun refresh() {
+        _uiState.update { it.copy(error = null) }
         loadProfile()
         loadClubAddress()
         loadSubscriptions()

@@ -56,8 +56,8 @@
     <div class="content-card mb-3">
         <div class="mb-2 text-primary small fw-semibold text-uppercase">Версия iOS</div>
         <p class="small text-secondary mb-2">
-            Сравнение с полем <strong>Version</strong> в Xcode (<code>1.0.8</code> — <code>CFBundleShortVersionString</code>), а не с Build.
-            Если версия у пользователя ниже указанной — при входе покажется попап.
+            Укажите версию приложения, например 1.0.8, а не номер сборки.
+            Если у пользователя версия ниже указанной, при входе появится окно обновления.
         </p>
         <form method="post" action="{{ path('admin_section', {section: 'mobileapps'}) }}" class="row g-2">
             <input type="hidden" name="form" value="ios_app_update">

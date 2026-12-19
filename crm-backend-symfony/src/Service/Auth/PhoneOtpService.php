@@ -254,22 +254,35 @@ final class PhoneOtpService
 
     public function findUserByPhone(string $phoneE164): ?User
     {
+        return $this->findUserByPhoneInternal($phoneE164, true);
+    }
+
+    /** Для регистрации: занятый номер нельзя обойти даже у заблокированного аккаунта. */
+    public function findUserByPhoneIncludingBlocked(string $phoneE164): ?User
+    {
+        return $this->findUserByPhoneInternal($phoneE164, false);
+    }
+
+    private function findUserByPhoneInternal(string $phoneE164, bool $activeOnly): ?User
+    {
         $national = PhoneNormalizer::national10($phoneE164);
         if (strlen($national) !== 10) {
             return null;
         }
 
-        /** @var list<User> $candidates */
-        $candidates = $this->em->createQueryBuilder()
+        $qb = $this->em->createQueryBuilder()
             ->select('u')
             ->from(User::class, 'u')
             ->where('u.phone LIKE :tail')
-            ->andWhere('u.isBlocked = false')
             ->setParameter('tail', PhoneNormalizer::looseLikePattern($national))
             ->orderBy('u.id', 'DESC')
-            ->setMaxResults(20)
-            ->getQuery()
-            ->getResult();
+            ->setMaxResults(20);
+        if ($activeOnly) {
+            $qb->andWhere('u.isBlocked = false');
+        }
+
+        /** @var list<User> $candidates */
+        $candidates = $qb->getQuery()->getResult();
 
         foreach ($candidates as $user) {
             if (PhoneNormalizer::national10($user->getPhone()) === $national) {

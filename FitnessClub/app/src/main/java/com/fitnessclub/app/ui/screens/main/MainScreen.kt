@@ -237,9 +237,6 @@ fun MainScreen(
                             popUpTo(Screen.Home.route) { inclusive = true }
                         }
                     },
-                    onNavigateToQrCode = {
-                        navController.navigate(Screen.QrCode.route)
-                    },
                     onNavigateToSubscriptionPlans = {
                         navController.navigate(Screen.SubscriptionPlans.route)
                     },

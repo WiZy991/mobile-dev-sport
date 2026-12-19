@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.fitnessclub.app.R
 import com.fitnessclub.app.data.api.ClubItem
+import com.fitnessclub.app.ui.components.LoadErrorState
 import com.fitnessclub.app.ui.screens.auth.RegistrationVenues
 import com.fitnessclub.app.ui.theme.Primary
 import com.fitnessclub.app.ui.theme.PrimaryVariant
@@ -107,15 +108,11 @@ fun SelectPreferredClubScreen(
                 }
             }
             uiState.error != null && uiState.clubs.isEmpty() -> {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(uiState.error ?: "Ошибка", color = MaterialTheme.colorScheme.error)
-                }
+                LoadErrorState(
+                    message = uiState.error ?: "Ошибка",
+                    onRetry = viewModel::load,
+                    modifier = Modifier.padding(padding),
+                )
             }
             else -> {
                 LazyColumn(
@@ -153,11 +150,9 @@ fun SelectPreferredClubScreen(
                     }
                     uiState.error?.takeIf { it.isNotBlank() }?.let { err ->
                         item {
-                            Text(
-                                text = err,
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(horizontal = 4.dp),
+                            LoadErrorState(
+                                message = err,
+                                expanded = false,
                             )
                         }
                     }

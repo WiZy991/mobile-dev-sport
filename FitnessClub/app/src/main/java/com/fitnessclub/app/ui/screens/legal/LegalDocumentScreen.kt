@@ -24,7 +24,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -40,6 +39,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.fitnessclub.app.data.config.Brand
 import com.fitnessclub.app.data.config.LegalDocumentType
 import com.fitnessclub.app.data.model.LegalDocumentField
+import com.fitnessclub.app.ui.components.LoadErrorState
 import com.fitnessclub.app.ui.theme.Primary
 
 private val LegalDocumentTextColor = Color(0xFF1A1A1A)
@@ -89,17 +89,10 @@ fun LegalDocumentScreen(
                     CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
                 }
                 uiState.error != null -> {
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(uiState.error!!, style = MaterialTheme.typography.bodyLarge, color = LegalDocumentTextColor)
-                        TextButton(onClick = { viewModel.load(document) }) {
-                            Text("Повторить")
-                        }
-                    }
+                    LoadErrorState(
+                        message = uiState.error!!,
+                        onRetry = { viewModel.load(document) },
+                    )
                 }
                 uiState.fields.isNotEmpty() -> {
                     RequisitesContent(fields = uiState.fields)

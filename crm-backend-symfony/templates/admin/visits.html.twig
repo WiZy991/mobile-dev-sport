@@ -23,7 +23,7 @@
             <div class="d-flex flex-column align-items-end gap-2">
                 <div class="small text-secondary text-end">
                     Считается с 23:15 до 23:15 по Владивостоку; в зале не дольше 3 часов.<br>
-                    Клиенты и тренеры (приложение специалиста). Последнее <em>granted</em>-событие — <code>entry</code>.
+                    Клиенты и тренеры (приложение специалиста). В зале учитывается тот, чей последний успешный проход был входом.
                 </div>
                 {% if admin_can_mutate() and currentlyInside|default(0) > 0 %}
                     <form method="post" action="{{ path('admin_visits_clear_hall') }}"

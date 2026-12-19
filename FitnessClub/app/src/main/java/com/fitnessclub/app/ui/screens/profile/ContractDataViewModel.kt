@@ -89,14 +89,21 @@ class ContractDataViewModel @Inject constructor(
         it.copy(address = value, fieldErrors = it.fieldErrors - F_ADDRESS)
     }
 
-    fun save() {
+    fun validateBeforeSave(): Boolean {
         val state = _uiState.value
-        if (state.readOnly || state.isSaving) return
+        if (state.readOnly || state.isSaving) return false
         val errors = validate(state)
         if (errors.isNotEmpty()) {
             _uiState.update { it.copy(fieldErrors = errors, error = "Исправьте поля, отмеченные красным") }
-            return
+            return false
         }
+        _uiState.update { it.copy(fieldErrors = emptyMap(), error = null) }
+        return true
+    }
+
+    fun save() {
+        if (!validateBeforeSave()) return
+        val state = _uiState.value
         viewModelScope.launch {
             _uiState.update { it.copy(isSaving = true, error = null) }
             when (

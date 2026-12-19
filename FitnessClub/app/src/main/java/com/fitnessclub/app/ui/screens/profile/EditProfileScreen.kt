@@ -21,8 +21,10 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.fitnessclub.app.ui.components.LoadErrorState
 import com.fitnessclub.app.ui.screens.auth.russianPhoneFieldValue
 import com.fitnessclub.app.ui.theme.Primary
+import com.fitnessclub.app.ui.util.openUrgentSupport
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -53,7 +55,7 @@ fun EditProfileScreen(
                     )
             ) {
                 showLockedDialog = true
-            } else {
+            } else if (error != "Не удалось загрузить профиль") {
                 snackbarHostState.showSnackbar(error)
             }
         }
@@ -113,6 +115,12 @@ fun EditProfileScreen(
             ) {
                 CircularProgressIndicator()
             }
+        } else if (uiState.error == "Не удалось загрузить профиль" && uiState.name.isBlank()) {
+            LoadErrorState(
+                message = uiState.error!!,
+                onRetry = { viewModel.loadProfile() },
+                modifier = Modifier.padding(paddingValues),
+            )
         } else {
         Column(
             modifier = Modifier
@@ -262,28 +270,10 @@ fun EditProfileScreen(
             
             // Error message
             if (uiState.error != null) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            Icons.Default.Error,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = uiState.error!!,
-                            color = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                    }
-                }
+                LoadErrorState(
+                    message = uiState.error!!,
+                    expanded = false,
+                )
                 Spacer(modifier = Modifier.height(16.dp))
             }
 
@@ -339,11 +329,7 @@ fun EditProfileScreen(
                 TextButton(
                     onClick = {
                         showLockedDialog = false
-                        val intent = android.content.Intent(
-                            android.content.Intent.ACTION_SENDTO,
-                            android.net.Uri.parse("mailto:"),
-                        )
-                        runCatching { context.startActivity(intent) }
+                        openUrgentSupport(context, uiState.supportPhone, uiState.supportEmail)
                     },
                 ) { Text("Связаться с поддержкой") }
             },

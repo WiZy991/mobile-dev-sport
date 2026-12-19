@@ -11,6 +11,25 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 
 /**
+ * Автозапрос системного диалога уведомлений.
+ * На регистрации сначала показывается объяснение, системный запрос — только по кнопке.
+ */
+fun shouldAutoRequestNotificationPermission(
+    loggedIn: Boolean,
+    currentRoute: String?,
+    setupPromptHandled: Boolean,
+): Boolean {
+    if (!loggedIn || setupPromptHandled) return false
+    if (currentRoute?.startsWith("register") == true) return false
+    return true
+}
+
+object NotificationPermissionPrompt {
+    @Volatile
+    var setupHandled: Boolean = false
+}
+
+/**
  * На Android 13+ запрашивает разрешение на показ уведомлений.
  * Без него FCM-токен может прийти, но баннеры не отобразятся.
  */

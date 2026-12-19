@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.fitnessclub.app.ui.components.LoadErrorState
 import com.fitnessclub.app.ui.components.SecureScreenEffect
 import com.fitnessclub.app.data.api.GuestPass
 import com.fitnessclub.app.ui.theme.Primary
@@ -91,10 +92,10 @@ fun GuestPassScreen(
             }
 
             uiState.error?.let { err ->
-                Text(
-                    text = err,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(8.dp)
+                LoadErrorState(
+                    message = err,
+                    onRetry = { viewModel.load() },
+                    expanded = false,
                 )
             }
 
@@ -106,7 +107,7 @@ fun GuestPassScreen(
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
-            } else if (uiState.passes.isEmpty()) {
+            } else if (uiState.passes.isEmpty() && uiState.error == null) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)

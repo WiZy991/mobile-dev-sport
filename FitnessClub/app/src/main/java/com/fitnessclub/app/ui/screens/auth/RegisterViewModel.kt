@@ -10,6 +10,7 @@ import com.fitnessclub.app.data.model.RegisterRequest
 import com.fitnessclub.app.data.model.User
 import com.fitnessclub.app.data.repository.AuthRepository
 import com.fitnessclub.app.data.repository.ClubRepository
+import com.fitnessclub.app.ui.screens.profile.DateDotsVisualTransformation
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -207,7 +208,7 @@ class RegisterViewModel @Inject constructor(
         }
     }
 
-    private fun loadClubs() {
+    fun loadClubs() {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
                 clubsLoading = true,
@@ -277,14 +278,15 @@ class RegisterViewModel @Inject constructor(
     }
 
     fun onBirthDateChange(v: String) {
-        updateForm { it.copy(birthDateDisplay = v, birthDateError = null) }
+        val digits = v.filter { it.isDigit() }.take(8)
+        updateForm { it.copy(birthDateDisplay = digits, birthDateError = null) }
     }
 
     fun setBirthDateFromMillis(millis: Long) {
         val ld = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
         updateForm {
             it.copy(
-                birthDateDisplay = ld.format(displayDateFormat),
+                birthDateDisplay = ld.format(displayDateFormat).filter { ch -> ch.isDigit() },
                 birthDateError = null,
             )
         }
@@ -558,7 +560,8 @@ class RegisterViewModel @Inject constructor(
                 lastName = parts.getOrNull(1).orEmpty().ifBlank { it.lastName },
                 firstName = parts.getOrNull(2).orEmpty().ifBlank { it.firstName },
                 middleName = parts.getOrNull(3).orEmpty().ifBlank { it.middleName },
-                birthDateDisplay = parts.getOrNull(4).orEmpty().ifBlank { it.birthDateDisplay },
+                birthDateDisplay = parts.getOrNull(4).orEmpty().filter { ch -> ch.isDigit() }.take(8)
+                    .ifBlank { it.birthDateDisplay.filter { ch -> ch.isDigit() }.take(8) },
             )
         }
     }
@@ -666,8 +669,6 @@ class RegisterViewModel @Inject constructor(
     fun clearError() {
         _uiState.value = _uiState.value.copy(error = null)
     }
-
-    fun isCurrentStepValid(): Boolean = !validateStep(_uiState.value.formStep).hasError
 
     private data class FieldErrors(
         val lastNameError: String? = null,
@@ -810,7 +811,12 @@ class RegisterViewModel @Inject constructor(
     }
 
     private fun parseToIsoDate(text: String): String? {
-        val t = text.trim()
+        val digits = text.filter { it.isDigit() }
+        val t = if (digits.length == 8) {
+            DateDotsVisualTransformation.formatDateDots(digits)
+        } else {
+            text.trim()
+        }
         if (t.isEmpty()) return null
         return try {
             LocalDate.parse(t, displayDateFormat).format(DateTimeFormatter.ISO_LOCAL_DATE)

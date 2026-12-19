@@ -1,7 +1,5 @@
 package com.fitnessclub.app.ui.screens.auth
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -36,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.fitnessclub.app.ui.theme.Primary
+import com.fitnessclub.app.ui.util.openUrgentSupport
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -113,14 +112,7 @@ fun RegisterEmailScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        val mail = state.supportEmail
-                        val phone = state.supportPhone
-                        val intent = when {
-                            !mail.isNullOrBlank() -> Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$mail"))
-                            !phone.isNullOrBlank() -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))
-                            else -> Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))
-                        }
-                        runCatching { context.startActivity(intent) }
+                        openUrgentSupport(context, state.supportPhone, state.supportEmail)
                     },
                 ) { Text("Связаться с поддержкой") }
             },

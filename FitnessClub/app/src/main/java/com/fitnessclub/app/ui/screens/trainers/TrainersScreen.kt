@@ -22,6 +22,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import android.content.Intent
 import android.net.Uri
 import coil.compose.AsyncImage
+import com.fitnessclub.app.ui.components.LoadErrorState
 import com.fitnessclub.app.ui.theme.*
 
 data class TrainerInfo(
@@ -72,20 +73,11 @@ fun TrainersScreen(
                 CircularProgressIndicator()
             }
         } else if (uiState.error != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(uiState.error!!, color = MaterialTheme.colorScheme.error)
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Button(onClick = { viewModel.loadTrainers() }) {
-                        Text("Повторить")
-                    }
-                }
-            }
+            LoadErrorState(
+                message = uiState.error!!,
+                onRetry = { viewModel.loadTrainers() },
+                modifier = Modifier.padding(paddingValues),
+            )
         } else {
             LazyColumn(
                 modifier = Modifier

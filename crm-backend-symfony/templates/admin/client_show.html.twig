@@ -37,8 +37,7 @@
     {% if client.sberId and not (client.passportSeries and client.passportNumber) %}
         <div class="alert alert-warning py-2 small mb-3">
             <strong>Паспорт из Сбер ID не сохранён.</strong>
-            ФИО и телефон — scope <code>name</code> / <code>mobile</code>; паспорт — scope <code>maindoc</code> (пакет Professional в кабинете Сбер ID) и повторный вход.
-            Галочка в списке — только при заполненных серии и номере паспорта.
+            Укажите серию и номер паспорта вручную или повторите подтверждение через Сбер ID.
         </div>
     {% endif %}
 
@@ -57,7 +56,7 @@
                         {% if client.sberId %}
                             <span class="small text-secondary ms-1">Сбер ID: {{ client.sberId }}</span>
                         {% elseif client.passportVerificationSubject %}
-                            <span class="small text-secondary ms-1">sub: {{ client.passportVerificationSubject }}</span>
+                            <span class="small text-secondary ms-1">Сбер ID: {{ client.passportVerificationSubject }}</span>
                         {% endif %}
                     {% elseif st == 'pending' %}
                         <span class="badge bg-warning text-dark">В процессе</span>
@@ -72,7 +71,7 @@
             <a href="{{ path('admin_sber_id_start', {id: client.id}) }}" class="btn btn-sm btn-outline-warning">Подтвердить через Сбер ID</a>
             {% endif %}
         </div>
-        <p class="small text-secondary mb-0 mt-2">После настройки SBER_ID_* в окружении сотрудник перенаправляется на Сбер ID; по возврату клиенту проставляется статус верификации и сохраняются утверждения id_token (без юридической силы сопоставления с паспортом — при необходимости добавьте ручную сверку).</p>
+        <p class="small text-secondary mb-0 mt-2">Нажмите «Подтвердить через Сбер ID», чтобы подтвердить клиента. При необходимости сверьте паспорт вручную.</p>
     </div>
 
     {% if admin_can_mutate() %}
@@ -433,7 +432,7 @@
                                     {% elseif sub.status == 'active' and ymd < subStart %}
                                         <span class="badge bg-info text-dark">Ожидает начала</span>
                                     {% elseif sub.status == 'active' and not inPeriod %}
-                                        <span class="badge bg-warning text-dark" title="В БД статус active, но текущая дата вне периода — турникет не пустит">По датам не действует</span>
+                                        <span class="badge bg-warning text-dark" title="Абонемент отмечен как активный, но текущая дата вне срока действия — турникет не пустит">По датам не действует</span>
                                     {% elseif sub.status == 'frozen' %}
                                         <span class="badge bg-warning text-dark">Заморожен</span>
                                     {% elseif sub.status == 'cancelled' %}

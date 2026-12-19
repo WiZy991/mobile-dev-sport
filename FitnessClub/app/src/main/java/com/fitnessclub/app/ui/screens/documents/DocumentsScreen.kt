@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.core.content.FileProvider
 import com.fitnessclub.app.data.api.ApiDocument
+import com.fitnessclub.app.ui.components.LoadErrorState
 import com.fitnessclub.app.ui.theme.Primary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -94,25 +95,6 @@ fun DocumentsScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            uiState.error?.let { err ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(err, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        TextButton(onClick = { viewModel.clearError() }) { Text("OK") }
-                    }
-                }
-            }
-
             when {
                 uiState.isLoading -> {
                     Box(
@@ -122,12 +104,25 @@ fun DocumentsScreen(
                         CircularProgressIndicator()
                     }
                 }
+                uiState.error != null && uiState.documents.isEmpty() -> {
+                    LoadErrorState(
+                        message = uiState.error!!,
+                        onRetry = { viewModel.load() },
+                    )
+                }
                 uiState.documents.isEmpty() -> {
                     EmptyDocumentsContent(
                         onUploadClick = { filePickerLauncher.launch("*/*") }
                     )
                 }
                 else -> {
+                    uiState.error?.let { err ->
+                        LoadErrorState(
+                            message = err,
+                            onRetry = { viewModel.load() },
+                            expanded = false,
+                        )
+                    }
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(16.dp),

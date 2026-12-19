@@ -31,7 +31,7 @@ final class AdminSberIdController extends AbstractController
     public function start(int $id, Request $request): Response
     {
         if (!$this->sberId->isConfigured() || trim($this->sberRedirectUri) === '') {
-            $this->addFlash('warning', 'Сбер ID не настроен: задайте SBER_ID_CLIENT_ID, SBER_ID_CLIENT_SECRET и SBER_ID_REDIRECT_URI в окружении.');
+            $this->addFlash('warning', 'Сбер ID сейчас недоступен. Обратитесь к администратору системы.');
             return $this->redirectToRoute('admin_client_show', ['id' => $id]);
         }
 
@@ -64,19 +64,19 @@ final class AdminSberIdController extends AbstractController
 
         $state = (string) $request->query->get('state', '');
         if (!is_array($saved) || $state === '' || !hash_equals((string) ($saved['state'] ?? ''), $state)) {
-            $this->addFlash('danger', 'Сбер ID: неверный state сессии.');
+            $this->addFlash('danger', 'Сессия подтверждения устарела. Попробуйте ещё раз.');
             return $this->redirectToRoute('admin_dashboard');
         }
 
         $error = $request->query->get('error');
         if ($error) {
-            $this->addFlash('danger', 'Сбер ID: ' . $error);
+            $this->addFlash('danger', 'Сбер ID отклонил вход. Попробуйте ещё раз.');
             return $this->redirectToRoute('admin_client_show', ['id' => (int) ($saved['client_id'] ?? 0)]);
         }
 
         $code = $request->query->get('code');
         if (!is_string($code) || $code === '') {
-            $this->addFlash('danger', 'Сбер ID: нет кода авторизации.');
+            $this->addFlash('danger', 'Сбер ID не завершил вход. Попробуйте ещё раз.');
             return $this->redirectToRoute('admin_client_show', ['id' => (int) ($saved['client_id'] ?? 0)]);
         }
 
@@ -91,13 +91,13 @@ final class AdminSberIdController extends AbstractController
         try {
             $tokens = $this->sberId->exchangeAuthorizationCode($code, $redirect);
         } catch (\Throwable $e) {
-            $this->addFlash('danger', 'Сбер ID: не удалось обменять код — ' . $e->getMessage());
+            $this->addFlash('danger', 'Не удалось завершить вход через Сбер ID. Попробуйте ещё раз.');
             return $this->redirectToRoute('admin_client_show', ['id' => $clientUserId]);
         }
 
         $idToken = $tokens['id_token'] ?? null;
         if (!is_string($idToken) || $idToken === '') {
-            $this->addFlash('danger', 'Сбер ID: ответ без id_token.');
+            $this->addFlash('danger', 'Не удалось получить данные входа Сбер ID. Попробуйте ещё раз.');
             return $this->redirectToRoute('admin_client_show', ['id' => $clientUserId]);
         }
 
@@ -105,7 +105,7 @@ final class AdminSberIdController extends AbstractController
         try {
             $claims = $this->sberTokenValidator->validateAndDecode($idToken, $expectedNonce);
         } catch (\InvalidArgumentException $e) {
-            $this->addFlash('danger', 'Сбер ID: недействительный id_token — ' . $e->getMessage());
+            $this->addFlash('danger', 'Не удалось проверить ответ Сбер ID. Попробуйте ещё раз.');
 
             return $this->redirectToRoute('admin_client_show', ['id' => $clientUserId]);
         }
@@ -149,13 +149,13 @@ final class AdminSberIdController extends AbstractController
         if ($client->getPassportSeries() && $client->getPassportNumber()) {
             $this->addFlash('success', 'Клиент верифицирован через Сбер ID, паспортные данные сохранены.');
         } elseif ($userinfoError !== null) {
-            $this->addFlash('warning', 'Верификация Сбер ID выполнена, но userinfo недоступен: ' . $userinfoError);
+            $this->addFlash('warning', 'Вход через Сбер ID выполнен, но паспорт получить не удалось. Заполните паспорт вручную.');
         } elseif (!str_contains($grantedScope, 'maindoc')) {
-            $this->addFlash('warning', 'Верификация выполнена, но в токене нет scope maindoc — подключите пакет паспорта в кабинете Сбер ID и повторите вход.');
+            $this->addFlash('warning', 'Вход через Сбер ID выполнен, но паспорт не передан. Заполните паспорт вручную или повторите подтверждение.');
         } elseif (!$this->sberProfile->hasPassportPayload($merged)) {
-            $this->addFlash('warning', 'Верификация выполнена, но Сбер не передал паспорт (identification) — проверьте согласия пользователя и пакет maindoc.');
+            $this->addFlash('warning', 'Вход через Сбер ID выполнен, но паспорт не передан. Заполните паспорт вручную или повторите подтверждение.');
         } else {
-            $this->addFlash('warning', 'Верификация выполнена, паспорт в ответе есть, но не записался в CRM — проверьте поля вручную.');
+            $this->addFlash('warning', 'Вход через Сбер ID выполнен, но паспорт не сохранился. Проверьте поля вручную.');
         }
 
         return $this->redirectToRoute('admin_client_show', ['id' => $clientUserId]);

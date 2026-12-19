@@ -92,6 +92,8 @@ import com.fitnessclub.app.data.api.ClubItem
 import com.fitnessclub.app.data.config.Brand
 import com.fitnessclub.app.data.config.LegalPdfAsset
 import com.fitnessclub.app.ui.components.BrandHeader
+import com.fitnessclub.app.ui.components.LoadErrorState
+import com.fitnessclub.app.ui.screens.profile.DateDotsVisualTransformation
 import com.fitnessclub.app.ui.theme.Primary
 import com.fitnessclub.app.ui.theme.PrimaryVariant
 
@@ -174,19 +176,18 @@ fun RegisterScreen(
             registerFormColorScheme(baseScheme)
         }
         MaterialTheme(colorScheme = registerColorScheme) {
+        // Кнопка завершения стоит в конце прокрутки: на последовательной форме
+        // закреплённая кнопка только закрывает поля. Закреплённые кнопки оставляем
+        // для экранов действия, где нажатие само по себе и есть следующий шаг.
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .imePadding()
+                .navigationBarsPadding()
+                .verticalScroll(scrollState)
+                .padding(horizontal = 20.dp, vertical = 8.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(scrollState)
-                    .padding(horizontal = 20.dp, vertical = 8.dp)
-            ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
                 IconButton(
                     onClick = {
@@ -229,6 +230,7 @@ fun RegisterScreen(
                     clubsLoadError = uiState.clubsLoadError,
                     clubError = uiState.fieldError(uiState.clubError),
                     onChangeClub = onChangeClub,
+                    onRetryClubs = viewModel::loadClubs,
                 )
                 Spacer(modifier = Modifier.height(12.dp))
             }
@@ -280,68 +282,60 @@ fun RegisterScreen(
             }
 
             Spacer(modifier = Modifier.height(24.dp))
+
+            val isLastStep = uiState.formStep == RegisterFormStep.ACCOUNT
+            Button(
+                onClick = {
+                    focusManager.clearFocus()
+                    viewModel.onPrimaryFormAction()
+                },
+                enabled = !uiState.isLoading,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                shape = RoundedCornerShape(28.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (uiState.validationSummary != null) {
+                        Color.White.copy(0.35f)
+                    } else {
+                        Color.White.copy(0.92f)
+                    },
+                    contentColor = Primary,
+                    disabledContainerColor = Color.White.copy(0.12f),
+                    disabledContentColor = Color.White.copy(0.7f),
+                )
+            ) {
+                if (uiState.isLoading) {
+                    CircularProgressIndicator(Modifier.size(24.dp), color = Primary)
+                } else {
+                    Text(
+                        if (isLastStep) "ЗАРЕГИСТРИРОВАТЬСЯ" else "ДАЛЕЕ",
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
 
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 10.dp)
-            ) {
-                val isLastStep = uiState.formStep == RegisterFormStep.ACCOUNT
-                Button(
-                    onClick = {
-                        focusManager.clearFocus()
-                        viewModel.onPrimaryFormAction()
-                    },
-                    enabled = !uiState.isLoading && viewModel.isCurrentStepValid(),
+            uiState.error?.let {
+                Text(
+                    it,
+                    color = Color.White,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(28.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (uiState.validationSummary != null) {
-                            Color.White.copy(0.35f)
-                        } else {
-                            Color.White.copy(0.92f)
-                        },
-                        contentColor = Primary,
-                        disabledContainerColor = Color.White.copy(0.12f),
-                        disabledContentColor = Color.White.copy(0.7f),
-                    )
-                ) {
-                    if (uiState.isLoading) {
-                        CircularProgressIndicator(Modifier.size(24.dp), color = Primary)
-                    } else {
-                        Text(
-                            if (isLastStep) "ЗАРЕГИСТРИРОВАТЬСЯ" else "ДАЛЕЕ",
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
+                        .padding(top = 8.dp),
+                    textAlign = TextAlign.Center
+                )
+            }
 
-                uiState.error?.let {
-                    Text(
-                        it,
-                        color = Color.White,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        textAlign = TextAlign.Center
-                    )
-                }
-
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Уже есть аккаунт?", color = Color.White.copy(0.85f))
-                    TextButton(onClick = onNavigateToLogin) {
-                        Text("Войти", color = Color.White, fontWeight = FontWeight.Bold)
-                    }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp, bottom = 16.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Уже есть аккаунт?", color = Color.White.copy(0.85f))
+                TextButton(onClick = onNavigateToLogin) {
+                    Text("Войти", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -447,9 +441,10 @@ private fun RegisterPersonalStep(
             label = { Text("Дата рождения *", color = Color.White.copy(0.78f)) },
             placeholder = { Text("дд.мм.гггг", color = Color.White.copy(0.45f)) },
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
             keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
             singleLine = true,
+            visualTransformation = remember { DateDotsVisualTransformation() },
             colors = orangeFieldColors(),
             isError = uiState.fieldError(uiState.birthDateError) != null,
             supportingText = uiState.fieldError(uiState.birthDateError)
@@ -570,11 +565,22 @@ private fun RegisterAccountStep(
         modifier = Modifier.padding(bottom = 12.dp),
     )
     OrangeOutlineField(
+        value = uiState.email,
+        onValueChange = {},
+        label = "E-mail *",
+        error = null,
+        keyboardType = KeyboardType.Email,
+        credential = CredentialKind.NewUsername,
+        readOnly = true,
+    )
+    OrangeOutlineField(
         value = uiState.password,
         onValueChange = viewModel::onPasswordChange,
         label = "Пароль *",
         error = uiState.fieldError(uiState.passwordError),
+        keyboardType = KeyboardType.Password,
         credential = CredentialKind.NewPassword,
+        passwordVisible = passwordVisible,
         imeAction = ImeAction.Next,
         onNext = { focusManager.moveFocus(FocusDirection.Down) },
         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
@@ -593,7 +599,9 @@ private fun RegisterAccountStep(
         onValueChange = viewModel::onConfirmPasswordChange,
         label = "Подтвердите пароль *",
         error = uiState.fieldError(uiState.confirmPasswordError),
+        keyboardType = KeyboardType.Password,
         credential = CredentialKind.NewPassword,
+        passwordVisible = confirmPasswordVisible,
         imeAction = ImeAction.Done,
         onDone = {
             focusManager.clearFocus()
@@ -620,8 +628,9 @@ private fun RegisterAccountStep(
         placeholder = { Text("Промокод (необязательно)", color = Color.White.copy(0.55f)) },
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(28.dp))
             .background(Color.Black.copy(0.15f), RoundedCornerShape(28.dp)),
-        colors = orangeFieldColors(),
+        colors = orangePromoFieldColors(),
         singleLine = true,
     )
 
@@ -667,6 +676,7 @@ private fun SelectedClubSummary(
     clubsLoadError: String?,
     clubError: String?,
     onChangeClub: () -> Unit,
+    onRetryClubs: () -> Unit,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -703,8 +713,18 @@ private fun SelectedClubSummary(
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 clubsLoadError?.let {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(it, color = Color(0xFFFFE0B2), style = MaterialTheme.typography.bodySmall)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
+                        LoadErrorState(
+                            message = it,
+                            onRetry = onRetryClubs,
+                            expanded = false,
+                        )
+                    }
                 }
                 clubError?.let {
                     Spacer(modifier = Modifier.height(4.dp))
@@ -753,23 +773,43 @@ private fun OrangeOutlineField(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     trailing: (@Composable () -> Unit)? = null,
     credential: CredentialKind? = null,
+    passwordVisible: Boolean = true,
+    readOnly: Boolean = false,
 ) {
-        TextField(
-            value = value,
-            onValueChange = onValueChange,
-            textStyle = orangeRegisterInputTextStyle(),
-            label = { Text(label, color = Color.White.copy(0.78f)) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (credential != null) {
-                        Modifier.credentialAutofill(credential, value, onValueChange)
-                    } else {
-                        Modifier
-                    },
-                ),
-            singleLine = true,
-            colors = orangeFieldColors(),
+    if (credential != null) {
+        Column(Modifier.fillMaxWidth()) {
+            Text(label, color = Color.White.copy(0.78f), style = MaterialTheme.typography.bodySmall)
+            CredentialNativeField(
+                value = value,
+                onValueChange = onValueChange,
+                label = label,
+                hint = "",
+                kind = credential,
+                style = CredentialFieldStyle.RegisterOrange,
+                passwordVisible = passwordVisible,
+                imeAction = imeAction,
+                readOnly = readOnly,
+                onImeAction = { onDone?.invoke() ?: onNext?.invoke() },
+                trailing = trailing,
+            )
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(if (error != null) Color(0xFFFFE0B2) else Color.White.copy(0.55f)),
+            )
+            error?.let { Text(it, color = Color(0xFFFFE0B2), style = MaterialTheme.typography.bodySmall) }
+        }
+        return
+    }
+    TextField(
+        value = value,
+        onValueChange = onValueChange,
+        textStyle = orangeRegisterInputTextStyle(),
+        label = { Text(label, color = Color.White.copy(0.78f)) },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        colors = orangeFieldColors(),
         isError = error != null,
         supportingText = error?.let { { Text(it, color = Color(0xFFFFE0B2)) } },
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
@@ -803,6 +843,15 @@ private fun orangeFieldColors() = TextFieldDefaults.colors(
     unfocusedTrailingIconColor = Color.White,
     cursorColor = Color.White,
     errorCursorColor = Color(0xFFFFE0B2)
+)
+
+/** Промокод: скруглённое поле без нижней линии, чтобы отделить его от обязательных полей. */
+@Composable
+private fun orangePromoFieldColors() = orangeFieldColors().copy(
+    focusedIndicatorColor = Color.Transparent,
+    unfocusedIndicatorColor = Color.Transparent,
+    disabledIndicatorColor = Color.Transparent,
+    errorIndicatorColor = Color.Transparent,
 )
 
 @Composable

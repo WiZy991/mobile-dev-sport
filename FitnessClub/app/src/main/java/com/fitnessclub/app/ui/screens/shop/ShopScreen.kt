@@ -31,6 +31,7 @@ import com.fitnessclub.app.data.config.LegalPdfAsset
 import com.fitnessclub.app.data.model.SubscriptionPlan
 import com.fitnessclub.app.payment.rememberYooKassaPaymentLauncher
 import com.fitnessclub.app.payment.startOnlinePayment
+import com.fitnessclub.app.ui.components.LoadErrorState
 import com.fitnessclub.app.ui.screens.legal.LegalPdfScreen
 import com.fitnessclub.app.ui.screens.subscriptions.ClubPurchaseConsentDialog
 import com.fitnessclub.app.ui.screens.subscriptions.ResumePurchaseAfterContract
@@ -90,13 +91,10 @@ fun ShopScreen(
         onResume = { showLegalConsentForPlan = it },
     )
     
-    LaunchedEffect(uiState.purchaseMessage, uiState.error) {
+    LaunchedEffect(uiState.purchaseMessage) {
         uiState.purchaseMessage?.let { msg ->
             snackbarHostState.showSnackbar(msg)
             viewModel.clearPurchaseMessage()
-        }
-        uiState.error?.let { err ->
-            snackbarHostState.showSnackbar(err, withDismissAction = true)
         }
     }
     
@@ -151,8 +149,21 @@ fun ShopScreen(
             
             // Items list
             val filteredItems = uiState.items.filter { it.category == selectedCategory }
+
+            if (uiState.error != null && uiState.items.isEmpty()) {
+                LoadErrorState(
+                    message = uiState.error!!,
+                    onRetry = { viewModel.loadItems() },
+                )
+            } else if (uiState.error != null) {
+                LoadErrorState(
+                    message = uiState.error!!,
+                    onRetry = { viewModel.loadItems() },
+                    expanded = false,
+                )
+            }
             
-            if (filteredItems.isEmpty()) {
+            if (filteredItems.isEmpty() && !(uiState.error != null && uiState.items.isEmpty())) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

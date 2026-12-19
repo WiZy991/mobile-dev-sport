@@ -17,6 +17,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fitnessclub.app.data.model.Booking
 import com.fitnessclub.app.data.model.BookingStatus
+import com.fitnessclub.app.ui.components.LoadErrorState
 import com.fitnessclub.app.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -55,23 +56,10 @@ fun MyTrainingsScreen(
                     )
                 }
                 uiState.error != null -> {
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = uiState.error ?: "Ошибка загрузки",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.error,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Button(onClick = { viewModel.refresh() }) {
-                            Text("Повторить")
-                        }
-                    }
+                    LoadErrorState(
+                        message = uiState.error ?: "Ошибка загрузки",
+                        onRetry = { viewModel.refresh() },
+                    )
                 }
                 uiState.upcomingBookings.isEmpty() && uiState.pastBookings.isEmpty() -> {
                     EmptyBookingsState()

@@ -33,6 +33,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +51,7 @@ import androidx.fragment.app.FragmentActivity
 import com.fitnessclub.app.data.local.BiometricLoginCoordinator
 import com.fitnessclub.app.data.local.BiometricLoginStore
 import com.fitnessclub.app.data.local.TokenManager
+import com.fitnessclub.app.push.NotificationPermissionPrompt
 import com.fitnessclub.app.ui.theme.Primary
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -95,6 +97,10 @@ fun PostRegisterSetupScreen(
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var alreadyEnabled by remember { mutableStateOf(biometricStore.hasStoredCredential()) }
     val canBiometric = remember { biometricStore.canUseDeviceBiometric() }
+
+    LaunchedEffect(Unit) {
+        NotificationPermissionPrompt.setupHandled = true
+    }
 
     fun finishOrBiometric() {
         if (canBiometric) {

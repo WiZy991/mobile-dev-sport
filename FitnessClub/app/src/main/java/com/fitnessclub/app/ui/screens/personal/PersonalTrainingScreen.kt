@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.fitnessclub.app.ui.components.LoadErrorState
 import com.fitnessclub.app.ui.theme.*
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -210,21 +211,10 @@ fun PersonalTrainingScreen(
             
             // Time slots
             if (uiState.error != null) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            uiState.error!!,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Button(onClick = { viewModel.retryLoad() }) {
-                            Text("Повторить")
-                        }
-                    }
-                }
+                LoadErrorState(
+                    message = uiState.error!!,
+                    onRetry = { viewModel.retryLoad() },
+                )
             } else if (uiState.isLoading) {
                 Box(
                     modifier = Modifier.fillMaxSize(),

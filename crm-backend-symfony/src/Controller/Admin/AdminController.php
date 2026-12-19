@@ -2566,7 +2566,7 @@ class AdminController extends AbstractController
             $issueClub = $clubRepo->findOneBy([]);
         }
         if ($clubCount >= 2 && !$issueClub instanceof Club) {
-            $this->addFlash('danger', 'В CRM несколько клубов: при выдаче абонемента обязательно выберите клуб (тот же, что у шлюза с gateway_token).');
+            $this->addFlash('danger', 'В CRM несколько клубов: при выдаче абонемента обязательно выберите клуб.');
 
             return $this->redirectToRoute('admin_section', ['section' => 'subscriptions']);
         }

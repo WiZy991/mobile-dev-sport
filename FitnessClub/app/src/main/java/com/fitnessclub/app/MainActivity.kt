@@ -31,7 +31,6 @@ import androidx.navigation.compose.rememberNavController
 import com.fitnessclub.app.data.repository.AuthRepository
 import com.fitnessclub.app.data.repository.ClubRepository
 import com.fitnessclub.app.push.PushTokenRegistrar
-import com.fitnessclub.app.push.RequestNotificationPermission
 import com.fitnessclub.app.ui.components.ForceUpdateGate
 import com.fitnessclub.app.ui.navigation.NavGraph
 import com.fitnessclub.app.ui.theme.FitnessClubTheme
@@ -102,8 +101,6 @@ class MainActivity : FragmentActivity() {
                             CircularProgressIndicator()
                         }
                     } else {
-                        RequestNotificationPermission(enabled = isLoggedIn)
-
                         LaunchedEffect(isLoggedIn) {
                             if (isLoggedIn) {
                                 pushTokenRegistrar.register()

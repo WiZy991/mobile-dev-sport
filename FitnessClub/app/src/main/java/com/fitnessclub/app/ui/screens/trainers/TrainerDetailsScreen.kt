@@ -27,6 +27,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import android.content.Intent
 import android.net.Uri
 import coil.compose.AsyncImage
+import com.fitnessclub.app.ui.components.LoadErrorState
 import com.fitnessclub.app.ui.theme.AccentOrange
 import com.fitnessclub.app.ui.theme.Primary
 
@@ -67,20 +68,11 @@ fun TrainerDetailsScreen(
                 }
             }
             uiState.error != null -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(uiState.error!!, color = MaterialTheme.colorScheme.error)
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Button(onClick = { viewModel.load() }) {
-                        Text("Повторить")
-                    }
-                }
+                LoadErrorState(
+                    message = uiState.error!!,
+                    onRetry = { viewModel.load() },
+                    modifier = Modifier.padding(padding),
+                )
             }
             uiState.trainer != null -> {
                 val t = uiState.trainer!!

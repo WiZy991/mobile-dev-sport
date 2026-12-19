@@ -27,7 +27,10 @@ class AuthController extends AbstractController
         private readonly StaffEventNotifier $staffEventNotifier,
         private readonly \App\Service\Auth\EmailVerificationService $emailVerification,
         private readonly AuthAbuseGuard $abuse,
+        private readonly \App\Service\Auth\PhoneOtpService $phoneOtp,
     ) {}
+
+    private const CONTACT_TAKEN_MESSAGE = 'Такой телефон или email уже используются. Пожалуйста, используйте «Вход». Если не помните пароль — войдите с помощью SMS или восстановите пароль.';
 
     #[Route('/login', name: 'api_auth_login', methods: ['POST'])]
     public function login(Request $request): JsonResponse
@@ -78,6 +81,11 @@ class AuthController extends AbstractController
             return $this->json(['error' => 'Аккаунт заблокирован. Обратитесь в клуб.', 'code' => 'user_blocked'], 403);
         }
 
+        $unverified = $this->emailVerificationRequired($user);
+        if ($unverified !== null) {
+            return $unverified;
+        }
+
         return $this->json($this->mobileTokens->issue($user, true));
     }
 
@@ -119,8 +127,7 @@ class AuthController extends AbstractController
 
         if ($this->userPasswordNotSet($user)) {
             return [
-                'message' => 'Аккаунт с этим email уже есть в клубе, но пароль ещё не задан. '
-                    . 'Пройдите регистрацию с этим email и придумайте пароль — вход откроется сразу.',
+                'message' => 'Аккаунт с этим email уже есть. Войдите с помощью SMS или восстановите пароль.',
                 'code' => 'password_not_set',
             ];
         }
@@ -155,35 +162,17 @@ class AuthController extends AbstractController
             return $this->json(['error' => 'Пароль должен быть не менее 6 символов', 'code' => 'weak_password'], 400);
         }
 
+        if (\strlen(\App\Service\Auth\PhoneNormalizer::national10($phone)) !== 10) {
+            return $this->json(['error' => 'Укажите номер телефона полностью', 'code' => 'invalid_phone'], 400);
+        }
+
         $existing = $this->findUserByEmail($email);
-        if ($existing !== null) {
-            if ($existing->isBlocked()) {
-                return $this->json(['error' => 'Аккаунт заблокирован. Обратитесь в клуб.', 'code' => 'user_blocked'], 403);
-            }
-
-            // Клиент уже в CRM (импорт / Сбер / прошлый вход): принимаем регистрацию как
-            // установку/смену пароля и сразу выдаём сессию.
-            $existing->setPasswordHash(password_hash($password, PASSWORD_BCRYPT));
-            if ($name !== '' && $name !== 'Новый пользователь') {
-                $existing->setName(mb_substr($name, 0, 100));
-            }
-            if ($phone !== '' && $phone !== '+7 900 000-00-00') {
-                $existing->setPhone(mb_substr($phone, 0, 32));
-            }
-            $this->mobileClientPayloadApplier->applyRegistrationPayload($existing, $data);
-            $this->em->persist($existing);
-            $this->em->flush();
-
-            $this->leadIngestion->attachUserIfOpenLead(
-                $existing->getPhone(),
-                $existing,
-                'Клиент вошёл в приложение (email уже был в CRM)',
-            );
-            $this->em->flush();
-
-            // Не ротируем refresh: он же лежит в биометрическом хранилище приложения,
-            // иначе после этого шага вход по отпечатку перестаёт работать.
-            return $this->json($this->mobileTokens->issue($existing, true));
+        $phoneOwner = $this->phoneOtp->findUserByPhoneIncludingBlocked($phone);
+        if ($existing !== null || $phoneOwner !== null) {
+            return $this->json([
+                'error' => self::CONTACT_TAKEN_MESSAGE,
+                'code' => $existing !== null ? 'email_taken' : 'phone_taken',
+            ], 409);
         }
 
         $user = (new User())
@@ -235,7 +224,26 @@ class AuthController extends AbstractController
         } catch (\Throwable) {
         }
 
-        return $this->json($this->mobileTokens->issue($user, true));
+        return $this->json([
+            'error' => \App\Service\Auth\EmailVerificationService::VERIFICATION_REQUIRED_MESSAGE,
+            'code' => 'email_verification_required',
+        ], 403);
+    }
+
+    private function emailVerificationRequired(User $user): ?JsonResponse
+    {
+        if ($user->isEmailVerified()) {
+            return null;
+        }
+        try {
+            $this->emailVerification->ensureConfirmationSent($user);
+        } catch (\Throwable) {
+        }
+
+        return $this->json([
+            'error' => \App\Service\Auth\EmailVerificationService::VERIFICATION_REQUIRED_MESSAGE,
+            'code' => 'email_verification_required',
+        ], 403);
     }
 
     #[Route('/refresh', name: 'api_auth_refresh', methods: ['POST'])]

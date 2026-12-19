@@ -51,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
@@ -78,6 +79,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import com.fitnessclub.app.data.config.Brand
 import com.fitnessclub.app.ui.components.BrandHeader
+import com.fitnessclub.app.ui.util.openUrgentSupport
 import kotlin.math.roundToInt
 
 @Composable
@@ -113,7 +115,7 @@ private fun OtpResendBlock(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "Войдите другим способом, напишите в поддержку или подождите.",
+                text = "Войдите другим способом, позвоните в поддержку или подождите.",
                 color = LoginSurfaceWhite.copy(0.9f),
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center,
@@ -145,12 +147,7 @@ private fun OtpResendBlock(
         }
         if (hourLocked && (!supportPhone.isNullOrBlank() || !supportEmail.isNullOrBlank())) {
             TextButton(onClick = {
-                val intent = if (!supportPhone.isNullOrBlank()) {
-                    Intent(Intent.ACTION_DIAL, Uri.parse("tel:${supportPhone.filter { it.isDigit() || it == '+' }}"))
-                } else {
-                    Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$supportEmail"))
-                }
-                runCatching { context.startActivity(intent) }
+                openUrgentSupport(context, supportPhone, supportEmail)
             }) {
                 Text(
                     "Связаться с поддержкой",
@@ -435,6 +432,7 @@ fun LoginScreen(
                 keyboardType = KeyboardType.Password,
                 imeAction = ImeAction.Done,
                 credential = CredentialKind.Password,
+                passwordVisible = passwordVisible,
                 onImeAction = {
                     focusManager.clearFocus()
                     viewModel.login()
@@ -628,7 +626,7 @@ fun LoginScreen(
                 }
                 TextButton(
                     onClick = {
-                        openSupportContact(context, uiState.supportEmail, uiState.supportPhone)
+                        openUrgentSupport(context, uiState.supportPhone, uiState.supportEmail)
                     },
                 ) {
                     Text(
@@ -755,20 +753,37 @@ private fun LoginCredentialField(
     trailing: @Composable (() -> Unit)? = null,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     credential: CredentialKind? = null,
+    passwordVisible: Boolean = true,
 ) {
     Column(Modifier.fillMaxWidth()) {
+        if (credential != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(LoginSurfaceWhite)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                leading?.invoke()
+                CredentialNativeField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    label = label,
+                    kind = credential,
+                    style = CredentialFieldStyle.Login,
+                    passwordVisible = passwordVisible,
+                    imeAction = imeAction,
+                    onImeAction = onImeAction,
+                    trailing = trailing,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        } else {
         TextField(
             value = value,
             onValueChange = onValueChange,
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (credential != null) {
-                        Modifier.credentialAutofill(credential, value, onValueChange)
-                    } else {
-                        Modifier
-                    },
-                ),
+            modifier = Modifier.fillMaxWidth(),
             label = { Text(label) },
             leadingIcon = leading,
             trailingIcon = trailing,
@@ -793,6 +808,7 @@ private fun LoginCredentialField(
                 errorIndicatorColor = Color.Transparent,
             ),
         )
+        }
         error?.let {
             Text(
                 text = it,
@@ -855,12 +871,4 @@ private fun LoginCredentialField(
     }
 }
 
-private fun openSupportContact(context: android.content.Context, email: String?, phone: String?) {
-    val intent = when {
-        !email.isNullOrBlank() -> Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$email"))
-        !phone.isNullOrBlank() -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))
-        else -> null
-    }
-    intent?.let { runCatching { context.startActivity(it) } }
-}
 

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -20,7 +19,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -35,11 +33,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.fitnessclub.app.ui.screens.auth.CredentialFieldStyle
+import com.fitnessclub.app.ui.screens.auth.CredentialKind
+import com.fitnessclub.app.ui.screens.auth.CredentialNativeField
 import com.fitnessclub.app.ui.theme.Primary
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -98,19 +96,16 @@ fun ChangePasswordScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            OutlinedTextField(
+            Text("Текущий пароль", style = MaterialTheme.typography.bodySmall)
+            CredentialNativeField(
                 value = uiState.currentPassword,
                 onValueChange = viewModel::updateCurrentPassword,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Текущий пароль") },
-                singleLine = true,
-                visualTransformation = if (showCurrentPassword) {
-                    VisualTransformation.None
-                } else {
-                    PasswordVisualTransformation()
-                },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                trailingIcon = {
+                label = "Текущий пароль",
+                hint = "",
+                kind = CredentialKind.Password,
+                style = CredentialFieldStyle.Settings,
+                passwordVisible = showCurrentPassword,
+                trailing = {
                     IconButton(onClick = { showCurrentPassword = !showCurrentPassword }) {
                         Icon(
                             imageVector = if (showCurrentPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
@@ -120,19 +115,16 @@ fun ChangePasswordScreen(
                 },
             )
 
-            OutlinedTextField(
+            Text("Новый пароль", style = MaterialTheme.typography.bodySmall)
+            CredentialNativeField(
                 value = uiState.newPassword,
                 onValueChange = viewModel::updateNewPassword,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Новый пароль") },
-                singleLine = true,
-                visualTransformation = if (showNewPassword) {
-                    VisualTransformation.None
-                } else {
-                    PasswordVisualTransformation()
-                },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                trailingIcon = {
+                label = "Новый пароль",
+                hint = "",
+                kind = CredentialKind.NewPassword,
+                style = CredentialFieldStyle.Settings,
+                passwordVisible = showNewPassword,
+                trailing = {
                     IconButton(onClick = { showNewPassword = !showNewPassword }) {
                         Icon(
                             imageVector = if (showNewPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
@@ -142,19 +134,16 @@ fun ChangePasswordScreen(
                 },
             )
 
-            OutlinedTextField(
+            Text("Подтвердите пароль", style = MaterialTheme.typography.bodySmall)
+            CredentialNativeField(
                 value = uiState.confirmPassword,
                 onValueChange = viewModel::updateConfirmPassword,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Подтвердите пароль") },
-                singleLine = true,
-                visualTransformation = if (showConfirmPassword) {
-                    VisualTransformation.None
-                } else {
-                    PasswordVisualTransformation()
-                },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                trailingIcon = {
+                label = "Подтвердите пароль",
+                hint = "",
+                kind = CredentialKind.NewPassword,
+                style = CredentialFieldStyle.Settings,
+                passwordVisible = showConfirmPassword,
+                trailing = {
                     IconButton(onClick = { showConfirmPassword = !showConfirmPassword }) {
                         Icon(
                             imageVector = if (showConfirmPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,

@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.fitnessclub.app.ui.components.LoadErrorState
 import com.fitnessclub.app.ui.components.SecureScreenEffect
 import com.fitnessclub.app.ui.theme.Primary
 import com.google.zxing.BarcodeFormat
@@ -130,22 +131,11 @@ fun QrCodeScreen(
                             )
                         }
                     } else {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(
-                                Icons.Default.QrCode2,
-                                contentDescription = null,
-                                modifier = Modifier.size(64.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = "Не удалось загрузить QR-код",
-                                textAlign = TextAlign.Center,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        LoadErrorState(
+                            message = "Не удалось загрузить QR-код",
+                            onRetry = { viewModel.refreshQrCode() },
+                            expanded = false,
+                        )
                     }
                 }
             }

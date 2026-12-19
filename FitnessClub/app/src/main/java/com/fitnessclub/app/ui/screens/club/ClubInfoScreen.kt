@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.fitnessclub.app.data.config.Brand
 import com.fitnessclub.app.data.model.resolvedSocialLinks
+import com.fitnessclub.app.ui.components.LoadErrorState
 import com.fitnessclub.app.ui.theme.*
 
 private fun parseSocialColor(hex: String): Color =
@@ -70,14 +71,10 @@ fun ClubInfoScreen(
             if (uiState.isLoading && uiState.club == null) {
                 CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
             } else if (uiState.error != null && uiState.club == null) {
-                Column(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(uiState.error!!)
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Button(onClick = { viewModel.loadClubInfo() }) { Text("Повторить") }
-                }
+                LoadErrorState(
+                    message = uiState.error!!,
+                    onRetry = { viewModel.loadClubInfo() },
+                )
             } else {
                 LazyColumn(modifier = Modifier.fillMaxSize()) {
             // Карта клуба + маршрут (Яндекс / 2ГИС)

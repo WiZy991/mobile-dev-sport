@@ -25,7 +25,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -45,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.fitnessclub.app.data.config.LegalPdfAsset
 import com.fitnessclub.app.data.config.LegalPdfFiles
+import com.fitnessclub.app.ui.components.LoadErrorState
 import com.fitnessclub.app.ui.theme.Primary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -61,8 +61,9 @@ fun LegalPdfScreen(
     var pdfFile by remember { mutableStateOf<File?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(true) }
+    var reloadKey by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(asset) {
+    LaunchedEffect(asset, reloadKey) {
         isLoading = true
         error = null
         withContext(Dispatchers.IO) {
@@ -112,18 +113,10 @@ fun LegalPdfScreen(
                     CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
                 }
                 error != null -> {
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Text(error!!, style = MaterialTheme.typography.bodyLarge, color = Color(0xFF1A1A1A))
-                        TextButton(onClick = onNavigateBack) {
-                            Text("Назад")
-                        }
-                    }
+                    LoadErrorState(
+                        message = error!!,
+                        onRetry = { reloadKey++ },
+                    )
                 }
                 pdfFile != null && pageCount > 0 -> {
                     LazyColumn(

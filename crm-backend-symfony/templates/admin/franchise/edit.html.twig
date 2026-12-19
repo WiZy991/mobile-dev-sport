@@ -205,7 +205,7 @@
         <div class="col-lg-5">
             <div class="content-card mb-3">
                 <div class="mb-2 text-primary small fw-semibold text-uppercase">Токен шлюза</div>
-                <p class="small text-secondary mb-2">Этим токеном ПК-шлюз клуба авторизуется в CRM (<code>Authorization: Bearer …</code>). Скопируйте в <code>config.ini</code> на ПК клуба.</p>
+                <p class="small text-secondary mb-2">Скопируйте этот токен в настройки компьютера клуба, который открывает турникет.</p>
                 {% if club.gatewayToken %}
                     <div class="input-group input-group-sm mb-2">
                         <input type="text" id="gatewayTokenField" class="form-control" value="{{ club.gatewayToken }}" readonly>
@@ -221,7 +221,7 @@
 
             <div class="content-card mb-3">
                 <div class="mb-2 text-primary small fw-semibold text-uppercase">Удалённое управление</div>
-                <p class="small text-secondary mb-2">Команда уйдёт шлюзу при ближайшем long-poll (≤ 30 секунд). Если шлюз офлайн — команда останется в очереди до истечения срока (2 минуты).</p>
+                <p class="small text-secondary mb-2">Команда дойдёт до клуба примерно за 30 секунд. Если компьютер клуба сейчас не на связи, команда подождёт до 2 минут.</p>
                 <form method="post" action="{{ path('admin_franchise_open_door', {id: club.id}) }}">
                     <input type="text" name="comment" class="form-control form-control-sm mb-2" placeholder="Комментарий (опционально)">
                     <button type="submit" class="btn btn-sm btn-success w-100" {{ (not club.gatewayToken or not club.percoEntryDeviceId) ? 'disabled' : '' }}>

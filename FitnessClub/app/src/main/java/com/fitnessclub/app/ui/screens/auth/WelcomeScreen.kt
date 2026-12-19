@@ -1,7 +1,5 @@
 package com.fitnessclub.app.ui.screens.auth
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +49,7 @@ import com.fitnessclub.app.data.repository.ClubRepository
 import com.fitnessclub.app.ui.components.BrandHeader
 import com.fitnessclub.app.ui.theme.Primary
 import com.fitnessclub.app.ui.theme.PrimaryVariant
+import com.fitnessclub.app.ui.util.openUrgentSupport
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -162,14 +161,7 @@ fun WelcomeScreen(
             Spacer(Modifier.height(8.dp))
             TextButton(
                 onClick = {
-                    val mail = viewModel.supportEmail
-                    val phone = viewModel.supportPhone
-                    val intent = when {
-                        !mail.isNullOrBlank() -> Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$mail"))
-                        !phone.isNullOrBlank() -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))
-                        else -> null
-                    }
-                    intent?.let { context.startActivity(it) }
+                    openUrgentSupport(context, viewModel.supportPhone, viewModel.supportEmail)
                 },
             ) {
                 Text("Обратиться в поддержку", color = Color.White.copy(0.92f))

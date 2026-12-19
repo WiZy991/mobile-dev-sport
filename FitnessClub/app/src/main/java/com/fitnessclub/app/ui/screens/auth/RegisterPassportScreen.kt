@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -76,7 +77,9 @@ fun RegisterPassportScreen(
     }
 
     Scaffold(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding(),
         topBar = {
             TopAppBar(
                 title = { Text("Мой паспорт", fontWeight = FontWeight.Bold) },
@@ -93,42 +96,15 @@ fun RegisterPassportScreen(
                 ),
             )
         },
-        bottomBar = {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-            ) {
-                uiState.passportError?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 8.dp))
-                }
-                Button(
-                    onClick = {
-                        if (viewModel.validatePassportDraft()) onBack()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.Black, contentColor = Color.White),
-                ) {
-                    Text("СОХРАНИТЬ", fontWeight = FontWeight.Bold)
-                }
-            }
-        },
     ) { padding ->
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(padding),
+                .padding(padding)
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
-            Column(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
-            ) {
             Row(Modifier.fillMaxWidth()) {
                 Column(Modifier.weight(1f)) {
                     TextField(
@@ -221,8 +197,22 @@ fun RegisterPassportScreen(
                 singleLine = true,
                 colors = lightFieldColors()
             )
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(24.dp))
+            uiState.passportError?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 8.dp))
             }
+            Button(
+                onClick = {
+                    if (viewModel.validatePassportDraft()) onBack()
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.Black, contentColor = Color.White),
+            ) {
+                Text("СОХРАНИТЬ", fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(16.dp))
         }
     }
 }

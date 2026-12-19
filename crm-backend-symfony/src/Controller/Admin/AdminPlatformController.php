@@ -92,7 +92,7 @@ final class AdminPlatformController extends AbstractController
             $this->em->remove($org);
             $this->em->flush();
         } catch (\Throwable) {
-            $this->addFlash('danger', 'Не удалось удалить организацию: есть связанные данные или ограничения БД.');
+            $this->addFlash('danger', 'Не удалось удалить организацию: есть связанные данные.');
             return $this->redirectToRoute('admin_platform_organizations');
         }
 

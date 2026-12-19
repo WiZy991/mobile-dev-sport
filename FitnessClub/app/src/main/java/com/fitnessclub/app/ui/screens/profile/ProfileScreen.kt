@@ -1,5 +1,6 @@
 package com.fitnessclub.app.ui.screens.profile
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -15,7 +16,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -26,6 +26,7 @@ import com.fitnessclub.app.data.api.Achievement
 import com.fitnessclub.app.data.config.Brand
 import com.fitnessclub.app.data.model.Subscription
 import com.fitnessclub.app.data.model.SubscriptionStatus
+import com.fitnessclub.app.ui.components.LoadErrorState
 import com.fitnessclub.app.ui.components.PrimaryButton
 import com.fitnessclub.app.ui.components.SecondaryButton
 import com.fitnessclub.app.ui.theme.*
@@ -36,7 +37,6 @@ fun ProfileScreen(
     viewModel: ProfileViewModel,
     modifier: Modifier = Modifier,
     onLogout: () -> Unit,
-    onNavigateToQrCode: () -> Unit = {},
     onNavigateToSubscriptionPlans: () -> Unit = {},
     onNavigateToNotifications: () -> Unit = {},
     onNavigateToSettings: () -> Unit = {},
@@ -51,7 +51,6 @@ fun ProfileScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var showLogoutDialog by remember { mutableStateOf(false) }
-    var showBonusComingSoonDialog by remember { mutableStateOf(false) }
     var freezeTarget by remember { mutableStateOf<Subscription?>(null) }
     var showSubscriptionHistory by remember { mutableStateOf(false) }
     var showAllActive by remember { mutableStateOf(false) }
@@ -116,91 +115,46 @@ fun ProfileScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // User info card
-                item {
-                    val addressLine = uiState.clubAddressLine
-                    if (!addressLine.isNullOrBlank()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.LocationOn,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = addressLine,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                if (uiState.error != null) {
+                    item {
+                        LoadErrorState(
+                            message = uiState.error!!,
+                            onRetry = { viewModel.refresh() },
+                            expanded = false,
+                        )
                     }
-                    Text(
-                        text = "Контактные данные",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
-                    )
+                }
+
+                item {
                     UserInfoCard(
                         name = uiState.user?.name ?: "Загрузка...",
                         email = uiState.user?.email ?: "",
                         phone = uiState.user?.phone ?: "",
                         onEditClick = onNavigateToEditProfile
                     )
-                    ContractDataEntry(
-                        filled = uiState.user?.isPassportCompleteForPurchase() == true,
-                        showWarning = uiState.user != null && uiState.user?.isPassportCompleteForPurchase() != true,
-                        onClick = onNavigateToContractData,
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    SwitchClubButton(
+                }
+
+                item {
+                    ClubRow(
                         currentClubLabel = uiState.clubAddressLine,
                         onClick = onNavigateToSelectClub,
                     )
                 }
-                
-                if (uiState.stats != null) {
-                    item {
-                        GamificationCard(
-                            totalVisits = uiState.stats!!.totalVisits,
-                            streakDays = uiState.stats!!.streakDays,
-                            achievements = uiState.stats!!.unlockedAchievements,
-                        )
-                    }
-                    item {
-                        HallVisitsCard(
-                            lastVisitAt = uiState.stats!!.lastVisitAt,
-                            recentVisits = uiState.stats!!.visits,
-                            recentVisitDates = uiState.stats!!.visitDates,
-                            totalVisits = uiState.stats!!.totalVisits,
-                            onOpenHistory = onNavigateToHallVisits,
-                        )
-                    }
-                }
-                
-                // Quick actions
+
                 item {
-                    QuickActionsRow(
-                        onQrCodeClick = onNavigateToQrCode,
-                        onBuySubscriptionClick = onNavigateToSubscriptionPlans,
-                        onBonusesClick = { showBonusComingSoonDialog = true },
-                        onNotificationsClick = onNavigateToNotifications
+                    val passportFilled = uiState.user?.isPassportCompleteForPurchase() == true
+                    ContractDataEntry(
+                        filled = passportFilled,
+                        showWarning = uiState.user != null && !passportFilled,
+                        onClick = onNavigateToContractData,
                     )
                 }
-                
-                // Subscriptions section
+
                 item {
                     Text(
                         text = "Мои абонементы",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = 8.dp)
                     )
                     Text(
                         text = "Абонемент действует в том клубе, где куплен — он указан в карточке",
@@ -223,7 +177,7 @@ fun ProfileScreen(
                     }
                 }
                 
-                if (subscriptionsHere.isEmpty() && subscriptionsElsewhere.isEmpty() && archivedSubscriptions.isEmpty() && !uiState.isLoadingSubscriptions) {
+                if (subscriptionsHere.isEmpty() && subscriptionsElsewhere.isEmpty() && archivedSubscriptions.isEmpty() && !uiState.isLoadingSubscriptions && uiState.error == null) {
                     item {
                         EmptySubscriptionsCard(onBuyClick = onNavigateToSubscriptionPlans)
                     }
@@ -240,9 +194,11 @@ fun ProfileScreen(
                         item {
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                 colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                    containerColor = MaterialTheme.colorScheme.surface
                                 )
                             ) {
                                 Text(
@@ -310,13 +266,32 @@ fun ProfileScreen(
                     }
                 }
 
-                // Menu items
+                if (uiState.stats != null) {
+                    item {
+                        Text(
+                            text = "Визиты",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    item {
+                        HallVisitsCard(
+                            lastVisitAt = uiState.stats!!.lastVisitAt,
+                            recentVisits = uiState.stats!!.visits,
+                            recentVisitDates = uiState.stats!!.visitDates,
+                            totalVisits = uiState.stats!!.totalVisits,
+                            streakDays = uiState.stats!!.streakDays,
+                            achievements = uiState.stats!!.unlockedAchievements,
+                            onOpenHistory = onNavigateToHallVisits,
+                        )
+                    }
+                }
+
                 item {
                     Text(
-                        text = "Настройки",
+                        text = "Ещё",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = 8.dp)
                     )
                 }
                 
@@ -334,29 +309,6 @@ fun ProfileScreen(
         }
     }
     
-    // Bonus program coming soon
-    if (showBonusComingSoonDialog) {
-        AlertDialog(
-            onDismissRequest = { showBonusComingSoonDialog = false },
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.Star,
-                    contentDescription = null,
-                    tint = Warning,
-                )
-            },
-            title = { Text("Бонусная программа") },
-            text = {
-                Text("Бонусная программа в разработке. Следите за новостями в приложении.")
-            },
-            confirmButton = {
-                TextButton(onClick = { showBonusComingSoonDialog = false }) {
-                    Text("Понятно")
-                }
-            },
-        )
-    }
-
     // Logout confirmation dialog
     if (showLogoutDialog) {
         AlertDialog(
@@ -393,75 +345,6 @@ fun ProfileScreen(
         )
     }
 
-    uiState.error?.let { err ->
-        AlertDialog(
-            onDismissRequest = { viewModel.clearError() },
-            title = { Text("Ошибка") },
-            text = { Text(err) },
-            confirmButton = {
-                TextButton(onClick = { viewModel.clearError() }) {
-                    Text("OK")
-                }
-            }
-        )
-    }
-}
-
-@Composable
-private fun GamificationCard(
-    totalVisits: Int,
-    streakDays: Int,
-    achievements: List<Achievement>,
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = AccentOrange.copy(alpha = 0.12f),
-        ),
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("$totalVisits", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text("посещений", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("$streakDays", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = AccentOrange)
-                    Text("дней подряд", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            if (achievements.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(8.dp))
-                HorizontalDivider()
-                Spacer(modifier = Modifier.height(4.dp))
-                Text("Достижения", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Spacer(modifier = Modifier.height(4.dp))
-                achievements.take(4).forEach { ach ->
-                    Row(
-                        modifier = Modifier.padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Default.Star,
-                            contentDescription = null,
-                            tint = AccentOrange,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column {
-                            Text(ach.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                            Text(ach.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 private val VisitRuLocale: java.util.Locale = java.util.Locale("ru")
@@ -489,6 +372,8 @@ private fun HallVisitsCard(
     recentVisits: List<String>,
     recentVisitDates: List<String>,
     totalVisits: Int,
+    streakDays: Int,
+    achievements: List<Achievement>,
     onOpenHistory: () -> Unit,
 ) {
     val today = remember { java.time.LocalDate.now() }
@@ -499,19 +384,59 @@ private fun HallVisitsCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface,
         ),
     ) {
         Column(modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)) {
-            Text(
-                text = "Визиты в зал",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("$totalVisits", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("посещений", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("$streakDays", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = AccentOrange)
+                    Text("дней подряд", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (achievements.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    "Достижения",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+                achievements.take(4).forEach { ach ->
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Default.Star,
+                            contentDescription = null,
+                            tint = AccentOrange,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text(ach.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(ach.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
 
             if (latest == null) {
                 Spacer(modifier = Modifier.height(6.dp))
@@ -734,125 +659,40 @@ internal fun visitWeekdayLabel(date: java.time.LocalDate, today: java.time.Local
 }
 
 @Composable
-private fun QuickActionsRow(
-    onQrCodeClick: () -> Unit,
-    onBuySubscriptionClick: () -> Unit,
-    onBonusesClick: () -> Unit,
-    onNotificationsClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly
-    ) {
-        QuickActionButton(
-            icon = Icons.Default.QrCode2,
-            label = "QR-код",
-            onClick = onQrCodeClick
-        )
-        QuickActionButton(
-            icon = Icons.Default.ShoppingCart,
-            label = if (Brand.onlinePaymentEnabled) "Купить" else "Абонементы",
-            onClick = onBuySubscriptionClick
-        )
-        QuickActionButton(
-            icon = Icons.Default.People,
-            label = "Друзьям",
-            onClick = onBonusesClick
-        )
-        QuickActionButton(
-            icon = Icons.Default.Notifications,
-            label = "Уведомления",
-            onClick = onNotificationsClick
-        )
-    }
-}
-
-@Composable
-private fun QuickActionButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        FilledIconButton(
-            onClick = onClick,
-            modifier = Modifier.size(56.dp),
-            colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer
-            )
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                modifier = Modifier.size(28.dp)
-            )
-        }
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-@Composable
-private fun SwitchClubButton(
+private fun ClubRow(
     currentClubLabel: String?,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(16.dp)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(
-                Brush.horizontalGradient(
-                    listOf(Primary, PrimaryVariant, Color(0xFFFF8F5A)),
-                ),
-            )
-            .clickable(onClick = onClick)
-            .padding(1.5.dp),
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        onClick = onClick,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.5.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(horizontal = 14.dp, vertical = 14.dp),
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.linearGradient(listOf(Primary.copy(alpha = 0.2f), Primary.copy(alpha = 0.08f))),
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.SwapHoriz,
-                    contentDescription = null,
-                    tint = Primary,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
+            Icon(
+                imageVector = Icons.Default.LocationOn,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(modifier = Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Выбрать другой клуб",
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                val hint = currentClubLabel?.takeIf { it.isNotBlank() }
-                Text(
-                    text = if (hint != null) "Сейчас: $hint" else "Сменить зал для абонементов и покупки",
+                    text = "Клуб",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = currentClubLabel?.takeIf { it.isNotBlank() } ?: "Выбрать клуб",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -860,7 +700,7 @@ private fun SwitchClubButton(
             Icon(
                 imageVector = Icons.Default.ChevronRight,
                 contentDescription = null,
-                tint = Primary,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -872,33 +712,68 @@ private fun ContractDataEntry(
     showWarning: Boolean,
     onClick: () -> Unit,
 ) {
-    Column(modifier = Modifier.padding(top = 16.dp)) {
-        Text(
-            text = "Данные для договора",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
-        )
-        Button(
+    if (filled) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             onClick = onClick,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Primary),
         ) {
-            Text(
-                if (filled) "Посмотреть данные" else "Заполнить данные",
-                fontWeight = FontWeight.SemiBold,
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Description,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(modifier = Modifier.width(16.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Данные для договора",
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Text(
+                        text = "Заполнены",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
-        if (showWarning) {
-            Text(
-                text = "! Пожалуйста, заполните данные. Это необходимо для приобретения абонемента.",
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(start = 16.dp, top = 4.dp),
-            )
+    } else {
+        Column {
+            Button(
+                onClick = onClick,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Primary),
+            ) {
+                Text(
+                    "Данные для договора",
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            if (showWarning) {
+                Text(
+                    text = "! Пожалуйста, заполните данные. Это необходимо для приобретения абонемента.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(start = 16.dp, top = 4.dp),
+                )
+            }
         }
     }
 }
@@ -912,8 +787,10 @@ private fun UserInfoCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Row(
             modifier = Modifier
@@ -1006,8 +883,10 @@ private fun SubscriptionCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Column(
             modifier = Modifier
@@ -1199,8 +1078,10 @@ private fun EmptySubscriptionsCard(onBuyClick: () -> Unit = {}) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
+            containerColor = MaterialTheme.colorScheme.surface
         )
     ) {
         Column(
@@ -1240,7 +1121,10 @@ private fun MenuCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp)
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Column {
             MenuItem(

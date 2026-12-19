@@ -17,6 +17,9 @@ import com.fitnessclub.app.ui.theme.Primary
 import com.fitnessclub.app.ui.navigation.NavArgs
 import androidx.navigation.navArgument
 import com.fitnessclub.app.data.auth.PaymentDeepLinkBus
+import com.fitnessclub.app.push.NotificationPermissionPrompt
+import com.fitnessclub.app.push.RequestNotificationPermission
+import com.fitnessclub.app.push.shouldAutoRequestNotificationPermission
 import com.fitnessclub.app.ui.screens.auth.ForgotPasswordScreen
 import com.fitnessclub.app.ui.screens.auth.ForgotPasswordViewModel
 import com.fitnessclub.app.ui.screens.auth.LoginScreen
@@ -98,6 +101,13 @@ fun NavGraph(
     }
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
+    RequestNotificationPermission(
+        enabled = shouldAutoRequestNotificationPermission(
+            loggedIn = isLoggedIn,
+            currentRoute = navBackStackEntry?.destination?.route,
+            setupPromptHandled = NotificationPermissionPrompt.setupHandled,
+        ),
+    )
     StatusBarEffect(
         color = Primary,
         darkIcons = false,
@@ -184,13 +194,8 @@ fun NavGraph(
                 val viewModel: RegisterViewModel = hiltViewModel(parentEntry)
                 val registerState by viewModel.uiState.collectAsState()
                 androidx.compose.runtime.LaunchedEffect(registerState.phoneRegistration) {
-                    val phone = registerState.phoneRegistration
-                    if (phone == true) {
-                        navController.navigate(RegisterRoutes.EMAIL) {
-                            popUpTo(RegisterRoutes.START) { inclusive = true }
-                        }
-                    } else if (phone == false) {
-                        navController.navigate(RegisterRoutes.CLUB_PICK) {
+                    if (registerState.phoneRegistration != null) {
+                        navController.navigate(RegisterRoutes.SURVEY) {
                             popUpTo(RegisterRoutes.START) { inclusive = true }
                         }
                     }
@@ -204,7 +209,9 @@ fun NavGraph(
                 RegisterEmailScreen(
                     viewModel = viewModel,
                     onBack = {
-                        navController.popBackStack(Screen.Login.route, inclusive = false)
+                        if (!navController.popBackStack(RegisterRoutes.SURVEY, inclusive = false)) {
+                            navController.popBackStack(Screen.Login.route, inclusive = false)
+                        }
                     },
                     onContinue = {
                         navController.navigate(RegisterRoutes.FORM)
@@ -222,13 +229,19 @@ fun NavGraph(
                     navController.getBackStackEntry(Screen.Register.route)
                 }
                 val viewModel: RegisterViewModel = hiltViewModel(parentEntry)
+                val surveyState by viewModel.uiState.collectAsState()
                 RegisterSurveyScreen(
                     viewModel = viewModel,
                     onBack = {
                         navController.popBackStack(Screen.Login.route, inclusive = false)
                     },
                     onSubmit = {
-                        navController.navigate(RegisterRoutes.CLUB_PICK)
+                        val next = if (surveyState.phoneRegistration == true) {
+                            RegisterRoutes.EMAIL
+                        } else {
+                            RegisterRoutes.CLUB_PICK
+                        }
+                        navController.navigate(next)
                     },
                 )
             }
@@ -253,13 +266,14 @@ fun NavGraph(
                     apiClubs = registerState.clubs,
                     clubsLoading = registerState.clubsLoading,
                     clubsLoadError = registerState.clubsLoadError,
+                    onRetryClubs = viewModel::loadClubs,
                     isSubmitting = registerState.isLoading,
                     submitError = registerState.error,
                     phoneRegistration = registerState.phoneRegistration == true,
                     onBack = {
                         if (registerState.phoneRegistration == true) {
                             navController.popBackStack(RegisterRoutes.FORM, inclusive = false)
-                        } else {
+                        } else if (!navController.popBackStack(RegisterRoutes.SURVEY, inclusive = false)) {
                             navController.popBackStack(Screen.Login.route, inclusive = false)
                         }
                     },

@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.fitnessclub.app.data.api.PurchaseItem
+import com.fitnessclub.app.ui.components.LoadErrorState
 import com.fitnessclub.app.ui.theme.Primary
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -51,6 +52,13 @@ fun PurchaseHistoryScreen(
                 ) {
                     CircularProgressIndicator()
                 }
+            }
+            uiState.error != null -> {
+                LoadErrorState(
+                    message = uiState.error!!,
+                    onRetry = viewModel::load,
+                    modifier = Modifier.padding(paddingValues),
+                )
             }
             uiState.purchases.isEmpty() -> {
                 Column(
