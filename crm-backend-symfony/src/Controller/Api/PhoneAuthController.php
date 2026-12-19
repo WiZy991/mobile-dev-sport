@@ -118,15 +118,7 @@ class PhoneAuthController extends AbstractController
         if (isset($result['user']) && $result['user'] instanceof User) {
             $user = $result['user'];
             if (!$user->isEmailVerified()) {
-                try {
-                    $this->emailVerification->ensureConfirmationSent($user);
-                } catch (\Throwable) {
-                }
-
-                return $this->json([
-                    'error' => EmailVerificationService::VERIFICATION_REQUIRED_MESSAGE,
-                    'code' => 'email_verification_required',
-                ], 403);
+                return $this->json($this->emailVerification->verificationRequiredPayload($user), 403);
             }
 
             return $this->json($this->mobileTokens->issue($user, true));
@@ -178,16 +170,10 @@ class PhoneAuthController extends AbstractController
             && PhoneNormalizer::national10($existing->getPhone()) === PhoneNormalizer::national10($verifiedPhone)
         ) {
             if (!$existing->isEmailVerified()) {
-                try {
-                    $this->emailVerification->ensureConfirmationSent($existing);
-                } catch (\Throwable) {
-                }
-
-                return $this->json([
-                    'exists' => true,
-                    'error' => EmailVerificationService::VERIFICATION_REQUIRED_MESSAGE,
-                    'code' => 'email_verification_required',
-                ], 403);
+                return $this->json(
+                    ['exists' => true] + $this->emailVerification->verificationRequiredPayload($existing),
+                    403,
+                );
             }
             $this->otp->consumeRegistrationTicket($ticket);
 
@@ -280,15 +266,13 @@ class PhoneAuthController extends AbstractController
             $user->getId() !== null ? (string) $user->getId() : null,
         );
 
+        $appBridge = trim((string) ($data['app_bridge'] ?? $data['appBridge'] ?? ''));
         try {
-            $this->emailVerification->sendConfirmation($user);
+            $this->emailVerification->sendConfirmation($user, $appBridge !== '' ? $appBridge : null);
         } catch (\Throwable) {
         }
 
-        return $this->json([
-            'error' => EmailVerificationService::VERIFICATION_REQUIRED_MESSAGE,
-            'code' => 'email_verification_required',
-        ], 403);
+        return $this->json($this->emailVerification->verificationRequiredPayload($user, $appBridge !== '' ? $appBridge : null), 403);
     }
 
     private function findUserByEmail(string $email): ?User

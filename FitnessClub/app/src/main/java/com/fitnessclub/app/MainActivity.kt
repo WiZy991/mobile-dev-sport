@@ -4,8 +4,11 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatDelegate
 import com.fitnessclub.app.BuildConfig
+import com.fitnessclub.app.data.api.ApiResult
+import com.fitnessclub.app.data.auth.EmailVerifyDeepLinkBus
 import com.fitnessclub.app.data.auth.PaymentDeepLinkBus
 import com.fitnessclub.app.data.auth.SberAuthDeepLinkBus
+import com.fitnessclub.app.data.auth.emailLoginTicketFromUri
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.fragment.app.FragmentActivity
@@ -93,6 +96,25 @@ class MainActivity : FragmentActivity() {
                         sessionReady = true
                     }
 
+                    LaunchedEffect(sessionReady) {
+                        if (!sessionReady) return@LaunchedEffect
+                        EmailVerifyDeepLinkBus.events.collect { uri ->
+                            val ticket = emailLoginTicketFromUri(uri.toString()) ?: return@collect
+                            authRepository.loginWithEmailTicket(ticket)
+                        }
+                    }
+
+                    LaunchedEffect(sessionReady, isLoggedIn) {
+                        if (!sessionReady || isLoggedIn) return@LaunchedEffect
+                        if (authRepository.peekEmailWaitToken().isNullOrBlank()) return@LaunchedEffect
+                        while (!authRepository.peekEmailWaitToken().isNullOrBlank()) {
+                            when (authRepository.claimEmailWait()) {
+                                is ApiResult.Success -> break
+                                else -> kotlinx.coroutines.delay(3_000)
+                            }
+                        }
+                    }
+
                     if (!sessionReady) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
@@ -136,7 +158,11 @@ class MainActivity : FragmentActivity() {
         // Только схема своего flavor — иначе при двух APK на телефоне callback уходит в чужое приложение.
         if (data.scheme != BuildConfig.DEEP_LINK_SCHEME) return
         if (data.host == "auth" && data.path == "/callback") {
-            SberAuthDeepLinkBus.publish(data)
+            if (!emailLoginTicketFromUri(data.toString()).isNullOrBlank()) {
+                EmailVerifyDeepLinkBus.publish(data)
+            } else {
+                SberAuthDeepLinkBus.publish(data)
+            }
         }
         if (data.host == "payment" && data.path == "/callback") {
             PaymentDeepLinkBus.publish(data)

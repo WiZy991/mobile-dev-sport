@@ -51,6 +51,7 @@ class LoginViewModel @Inject constructor(
     private val sberRedirectUri = BuildConfig.SBER_REDIRECT_URI
     private var sberCodeVerifier: String? = null
     private var welcomeAfterSberLogin = false
+    private var emailWaitJob: Job? = null
 
     private val _uiState = MutableStateFlow(LoginUiState())
     val uiState: StateFlow<LoginUiState> = _uiState.asStateFlow()
@@ -264,7 +265,10 @@ class LoginViewModel @Inject constructor(
                             )
                             else -> null
                         }
-                        if (hint != null) {
+                        if (result.authCode == "email_verification_required") {
+                            _uiState.value = _uiState.value.copy(isLoading = false, error = result.message)
+                            startEmailWaitPolling()
+                        } else if (hint != null) {
                             applyLoginHint(hint)
                         } else {
                             _uiState.value = _uiState.value.copy(isLoading = false, error = result.message)
@@ -406,7 +410,26 @@ class LoginViewModel @Inject constructor(
         }
     }
 
+    private fun startEmailWaitPolling() {
+        if (emailWaitJob?.isActive == true) return
+        emailWaitJob = viewModelScope.launch {
+            while (true) {
+                when (val claimed = authRepository.claimEmailWait()) {
+                    is ApiResult.Success -> {
+                        _uiState.value = _uiState.value.copy(isLoading = false, error = null)
+                        _events.emit(LoginEvent.Success(claimed.data))
+                        return@launch
+                    }
+                    else -> delay(3_000)
+                }
+            }
+        }
+    }
+
     fun handleSberDeepLink(uri: Uri) {
+        if (!uri.getQueryParameter("email_ticket").isNullOrBlank()) {
+            return
+        }
         val error = uri.getQueryParameter("error")
         if (!error.isNullOrBlank()) {
             val desc = uri.getQueryParameter("error_description")
@@ -584,12 +607,17 @@ class LoginViewModel @Inject constructor(
                     }
                 }
                 is ApiResult.Error -> {
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        otpError = r.message,
-                        otpCode = "",
-                        otpShakeNonce = state.otpShakeNonce + 1,
-                    )
+                    if (r.authCode == "email_verification_required") {
+                        _uiState.value = _uiState.value.copy(isLoading = false, error = r.message, otpError = r.message)
+                        startEmailWaitPolling()
+                    } else {
+                        _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            otpError = r.message,
+                            otpCode = "",
+                            otpShakeNonce = state.otpShakeNonce + 1,
+                        )
+                    }
                 }
                 is ApiResult.Loading -> Unit
             }

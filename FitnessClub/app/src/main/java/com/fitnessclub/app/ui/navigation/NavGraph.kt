@@ -80,7 +80,14 @@ fun NavGraph(
             route == Screen.Login.route ||
             route?.startsWith("login") == true ||
             route?.startsWith("register") == true
-        if (onAuthScreen) {
+        if (route == RegisterRoutes.SETUP) {
+            // Экран после регистрации остаётся, пока человек не закончит настройку.
+        } else if (route?.startsWith("register") == true) {
+            navController.navigate(RegisterRoutes.SETUP) {
+                popUpTo(Screen.Register.route) { inclusive = false }
+                launchSingleTop = true
+            }
+        } else if (onAuthScreen) {
             navController.navigate(Screen.Home.route) {
                 popUpTo(navController.graph.id) { inclusive = true }
                 launchSingleTop = true
@@ -268,7 +275,7 @@ fun NavGraph(
                     clubsLoadError = registerState.clubsLoadError,
                     onRetryClubs = viewModel::loadClubs,
                     isSubmitting = registerState.isLoading,
-                    submitError = registerState.error,
+                    submitError = registerState.emailWaitMessage ?: registerState.error,
                     phoneRegistration = registerState.phoneRegistration == true,
                     onBack = {
                         if (registerState.phoneRegistration == true) {

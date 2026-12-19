@@ -289,7 +289,7 @@ fun RegisterScreen(
                     focusManager.clearFocus()
                     viewModel.onPrimaryFormAction()
                 },
-                enabled = !uiState.isLoading,
+                enabled = !uiState.isLoading && !uiState.awaitingEmailVerification,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
@@ -313,6 +313,18 @@ fun RegisterScreen(
                         fontWeight = FontWeight.Bold,
                     )
                 }
+            }
+
+            if (uiState.awaitingEmailVerification) {
+                Text(
+                    uiState.emailWaitMessage
+                        ?: "Мы отправили письмо на ваш email. Подтвердите адрес по ссылке из письма — после этого вы сразу войдёте в аккаунт.",
+                    color = Color.White,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    textAlign = TextAlign.Center
+                )
             }
 
             uiState.error?.let {

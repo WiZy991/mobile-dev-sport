@@ -20,6 +20,12 @@ interface FitnessApi {
     @POST("auth/register/phone")
     suspend fun registerPhone(@Body request: RegisterRequest): Response<AuthResponse>
 
+    @POST("auth/email-wait")
+    suspend fun emailWait(@Body request: EmailWaitRequest): Response<AuthResponse>
+
+    @POST("auth/email-ticket")
+    suspend fun emailTicket(@Body request: EmailTicketRequest): Response<AuthResponse>
+
     @POST("auth/register/check-email")
     suspend fun checkRegisterEmail(@Body request: CheckEmailRequest): Response<CheckEmailResponse>
 

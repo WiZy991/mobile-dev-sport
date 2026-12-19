@@ -7,8 +7,11 @@ import com.fitnessclub.app.data.api.FitnessApi
 import com.fitnessclub.app.data.local.AuthFlowStore
 import com.fitnessclub.app.data.local.BiometricLoginStore
 import com.fitnessclub.app.data.local.TokenManager
+import com.fitnessclub.app.BuildConfig
 import com.fitnessclub.app.data.model.ChangePasswordRequest
 import com.fitnessclub.app.data.model.CheckEmailRequest
+import com.fitnessclub.app.data.model.EmailTicketRequest
+import com.fitnessclub.app.data.model.EmailWaitRequest
 import com.fitnessclub.app.data.model.CheckEmailResponse
 import com.fitnessclub.app.data.model.EmailResendResponse
 import com.fitnessclub.app.data.model.LoginHintRequest
@@ -26,6 +29,7 @@ import com.fitnessclub.app.data.model.ProfilePatchRequest
 import com.fitnessclub.app.data.model.RegisterRequest
 import com.fitnessclub.app.data.model.SberCallbackRequest
 import com.fitnessclub.app.data.model.SberLoginRequest
+import com.fitnessclub.app.data.model.AuthResponse
 import com.fitnessclub.app.data.model.User
 import com.fitnessclub.app.push.NotificationPermissionPrompt
 import com.google.gson.Gson
@@ -39,16 +43,17 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 private data class ApiJsonError(
-    val error: String? = null,
-    val message: String? = null,
-    val code: String? = null,
+    @SerializedName("error") val error: String? = null,
+    @SerializedName("message") val message: String? = null,
+    @SerializedName("code") val code: String? = null,
     @SerializedName("retry_after_sec") val retryAfterSec: Int? = null,
-    val captcha: CaptchaPayload? = null,
+    @SerializedName("captcha") val captcha: CaptchaPayload? = null,
+    @SerializedName("wait_token") val waitToken: String? = null,
 )
 
 private data class CaptchaPayload(
-    val id: String? = null,
-    val question: String? = null,
+    @SerializedName("id") val id: String? = null,
+    @SerializedName("question") val question: String? = null,
 )
 
 @Singleton
@@ -153,7 +158,9 @@ class AuthRepository @Inject constructor(
                 onAuthenticated()
                 emit(ApiResult.Success(authResponse.user))
             } else {
-                emit(errorFrom(response, "Не удалось войти. Проверьте данные и попробуйте снова."))
+                val error = errorFrom(response, "Не удалось войти. Проверьте данные и попробуйте снова.")
+                error.waitToken?.let { authFlowStore.saveEmailWaitToken(it) }
+                emit(error)
             }
         } catch (e: Exception) {
             emit(ApiResult.Error(e.userMessage("Не удалось войти. Проверьте интернет и попробуйте снова.")))
@@ -194,10 +201,11 @@ class AuthRepository @Inject constructor(
     fun register(request: RegisterRequest): Flow<ApiResult<User>> = flow {
         emit(ApiResult.Loading)
         try {
-            val response = if (!request.otpTicket.isNullOrBlank()) {
-                api.registerPhone(request)
+            val payload = request.copy(appBridge = BuildConfig.APP_AUTH_BRIDGE_URI)
+            val response = if (!payload.otpTicket.isNullOrBlank()) {
+                api.registerPhone(payload)
             } else {
-                api.register(request)
+                api.register(payload)
             }
             if (response.isSuccessful && response.body() != null) {
                 val authResponse = response.body()!!
@@ -207,7 +215,7 @@ class AuthRepository @Inject constructor(
                 tokenManager.saveUser(authResponse.user)
                 onAuthenticated()
                 authFlowStore.clearOtpRegistration()
-                val wantedClub = request.clubId?.trim()?.toIntOrNull()
+                val wantedClub = payload.clubId?.trim()?.toIntOrNull()
                 val savedClub = authResponse.user.clubId
                 if (wantedClub != null && wantedClub > 0 && savedClub != wantedClub) {
                     when (val patched = setPreferredClub(wantedClub)) {
@@ -218,10 +226,49 @@ class AuthRepository @Inject constructor(
                     emit(ApiResult.Success(authResponse.user))
                 }
             } else {
-                emit(errorFrom(response, "Не удалось зарегистрироваться. Попробуйте ещё раз."))
+                val error = errorFrom(response, "Не удалось зарегистрироваться. Попробуйте ещё раз.")
+                error.waitToken?.let { authFlowStore.saveEmailWaitToken(it) }
+                emit(error)
             }
         } catch (e: Exception) {
             emit(ApiResult.Error(e.userMessage("Не удалось зарегистрироваться. Проверьте интернет.")))
+        }
+    }
+
+    suspend fun claimEmailWait(): ApiResult<User> {
+        val waitToken = authFlowStore.peekEmailWaitToken() ?: return ApiResult.Error("Нет ожидания подтверждения")
+        return completeEmailAuth { api.emailWait(EmailWaitRequest(waitToken)) }
+    }
+
+    suspend fun loginWithEmailTicket(ticket: String): ApiResult<User> {
+        return completeEmailAuth { api.emailTicket(EmailTicketRequest(ticket.trim())) }
+    }
+
+    suspend fun peekEmailWaitToken(): String? = authFlowStore.peekEmailWaitToken()
+
+    suspend fun peekPendingEmailSetup(): Boolean = authFlowStore.peekPendingEmailSetup()
+
+    suspend fun clearPendingEmailSetup() {
+        authFlowStore.clearPendingEmailSetup()
+    }
+
+    private suspend fun completeEmailAuth(call: suspend () -> Response<AuthResponse>): ApiResult<User> {
+        return try {
+            val response = call()
+            if (response.isSuccessful && response.body() != null) {
+                val authResponse = response.body()!!
+                NotificationPermissionPrompt.setupHandled = true
+                tokenManager.saveTokens(authResponse.token, authResponse.refreshToken)
+                tokenManager.saveUser(authResponse.user)
+                onAuthenticated()
+                authFlowStore.clearOtpRegistration()
+                authFlowStore.clearEmailWaitToken()
+                ApiResult.Success(authResponse.user)
+            } else {
+                errorFrom(response, "Не удалось войти после подтверждения почты")
+            }
+        } catch (e: Exception) {
+            ApiResult.Error(e.userMessage("Не удалось войти. Проверьте интернет."))
         }
     }
 
@@ -317,7 +364,9 @@ class AuthRepository @Inject constructor(
                 }
                 ApiResult.Success(body)
             } else {
-                errorFrom(response, "Неверный код")
+                val error = errorFrom(response, "Неверный код")
+                error.waitToken?.let { authFlowStore.saveEmailWaitToken(it) }
+                error
             }
         } catch (e: Exception) {
             ApiResult.Error(e.userMessage("Не удалось проверить код. Проверьте интернет."))
@@ -343,7 +392,9 @@ class AuthRepository @Inject constructor(
                 }
                 ApiResult.Success(body)
             } else {
-                errorFrom(response, "Не удалось проверить email")
+                val error = errorFrom(response, "Не удалось проверить email")
+                error.waitToken?.let { authFlowStore.saveEmailWaitToken(it) }
+                error
             }
         } catch (e: Exception) {
             ApiResult.Error(e.userMessage("Не удалось проверить email. Проверьте интернет."))
@@ -508,13 +559,15 @@ class AuthRepository @Inject constructor(
     suspend fun bootstrapSession() {
         tokenManager.awaitHydrated()
         val refresh = tokenManager.getRefreshToken()?.trim().orEmpty()
-        if (refresh.isEmpty()) {
-            return
+        if (refresh.isNotEmpty()) {
+            when (restoreSessionOnce(refresh)) {
+                is ApiResult.Success -> return
+                is ApiResult.Error -> Unit
+                is ApiResult.Loading -> Unit
+            }
         }
-        when (restoreSessionOnce(refresh)) {
-            is ApiResult.Success -> Unit
-            is ApiResult.Error -> Unit
-            is ApiResult.Loading -> Unit
+        if (tokenManager.getAccessToken().isNullOrBlank()) {
+            claimEmailWait()
         }
     }
 
@@ -699,6 +752,7 @@ class AuthRepository @Inject constructor(
         val captchaId: String? = null,
         val captchaQuestion: String? = null,
         val retryAfterSec: Int? = null,
+        val waitToken: String? = null,
     )
 
     private fun errorFrom(response: Response<*>, fallback: String): ApiResult.Error {
@@ -709,6 +763,8 @@ class AuthRepository @Inject constructor(
             parsed.authCode,
             parsed.captchaId,
             parsed.captchaQuestion,
+            parsed.retryAfterSec,
+            parsed.waitToken,
         )
     }
 
@@ -722,12 +778,15 @@ class AuthRepository @Inject constructor(
         val parsed = runCatching { gson.fromJson(raw, ApiJsonError::class.java) }.getOrNull()
         val server = parsed?.error?.takeIf { it.isNotBlank() }
             ?: parsed?.message?.takeIf { it.isNotBlank() }
+            ?: jsonStringField(raw, "error")
+            ?: jsonStringField(raw, "message")
         val trimmed = raw.trim()
         val plain = trimmed.takeIf {
             it.isNotEmpty() && !it.startsWith("{") && !it.startsWith("[") && !it.startsWith("<")
         }
         val base = server ?: plain ?: fallback
         val authCode = parsed?.code?.trim()?.takeIf { it.isNotEmpty() }
+            ?: jsonStringField(raw, "code")
         val human = humanizeKnownAuthMessages(base, authCode)
         return ParsedAuthError(
             message = clientFacingMessage(human, response.code(), fallback),
@@ -735,7 +794,18 @@ class AuthRepository @Inject constructor(
             captchaId = parsed?.captcha?.id?.trim()?.takeIf { it.isNotEmpty() },
             captchaQuestion = parsed?.captcha?.question?.trim()?.takeIf { it.isNotEmpty() },
             retryAfterSec = parsed?.retryAfterSec?.takeIf { it > 0 },
+            waitToken = parsed?.waitToken?.trim()?.takeIf { it.isNotEmpty() }
+                ?: jsonStringField(raw, "wait_token"),
         )
+    }
+
+    private fun jsonStringField(raw: String, field: String): String? {
+        val match = Regex(""""$field"\s*:\s*"((?:\\.|[^"\\])*)"""").find(raw) ?: return null
+        return match.groupValues[1]
+            .replace("\\\"", "\"")
+            .replace("\\n", "\n")
+            .trim()
+            .takeIf { it.isNotEmpty() }
     }
 
     private fun authErrorMessage(response: Response<*>, fallback: String): String =

@@ -12,6 +12,8 @@ import com.fitnessclub.app.data.repository.AuthRepository
 import com.fitnessclub.app.data.repository.ClubRepository
 import com.fitnessclub.app.ui.screens.profile.DateDotsVisualTransformation
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
@@ -110,6 +113,8 @@ data class RegisterUiState(
     val submitAttempted: Boolean = false,
     val isLoading: Boolean = false,
     val error: String? = null,
+    val awaitingEmailVerification: Boolean = false,
+    val emailWaitMessage: String? = null,
 ) {
     val passportSummary: String
         get() = when {
@@ -171,6 +176,7 @@ class RegisterViewModel @Inject constructor(
     
     private val _events = MutableSharedFlow<RegisterEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<RegisterEvent> = _events.asSharedFlow()
+    private var emailWaitJob: Job? = null
     
     private val displayDateFormat = DateTimeFormatter.ofPattern("dd.MM.yyyy")
 
@@ -183,6 +189,15 @@ class RegisterViewModel @Inject constructor(
     init {
         loadClubs()
         viewModelScope.launch {
+            if (!authFlowStore.peekEmailWaitToken().isNullOrBlank()) {
+                _uiState.update {
+                    it.copy(
+                        awaitingEmailVerification = true,
+                        emailWaitMessage = "Мы отправили письмо на ваш email. Подтвердите адрес по ссылке из письма — после этого вы сразу войдёте в аккаунт.",
+                    )
+                }
+                startEmailWaitPolling()
+            }
             val ticket = authFlowStore.peekOtpTicket()
             val phone = authFlowStore.peekOtpPhone().orEmpty()
             restoreDraft()
@@ -605,10 +620,22 @@ class RegisterViewModel @Inject constructor(
                         _events.emit(RegisterEvent.Success(result.data))
                     }
                     is ApiResult.Error -> {
-                        _uiState.value = _uiState.value.copy(
-                            isLoading = false,
-                            error = result.message
-                        )
+                        if (result.authCode == "email_verification_required") {
+                            _uiState.value = _uiState.value.copy(
+                                isLoading = false,
+                                error = null,
+                                awaitingEmailVerification = true,
+                                emailWaitMessage = result.message,
+                            )
+                            if (!result.waitToken.isNullOrBlank()) {
+                                startEmailWaitPolling()
+                            }
+                        } else {
+                            _uiState.value = _uiState.value.copy(
+                                isLoading = false,
+                                error = result.message
+                            )
+                        }
                     }
                 }
             }
@@ -668,6 +695,26 @@ class RegisterViewModel @Inject constructor(
     
     fun clearError() {
         _uiState.value = _uiState.value.copy(error = null)
+    }
+
+    private fun startEmailWaitPolling() {
+        if (emailWaitJob?.isActive == true) return
+        emailWaitJob = viewModelScope.launch {
+            while (isActive && _uiState.value.awaitingEmailVerification) {
+                when (val claimed = authRepository.claimEmailWait()) {
+                    is ApiResult.Success -> {
+                        _uiState.value = _uiState.value.copy(
+                            awaitingEmailVerification = false,
+                            emailWaitMessage = null,
+                            isLoading = false,
+                        )
+                        _events.emit(RegisterEvent.Success(claimed.data))
+                        return@launch
+                    }
+                    else -> delay(3_000)
+                }
+            }
+        }
     }
 
     private data class FieldErrors(

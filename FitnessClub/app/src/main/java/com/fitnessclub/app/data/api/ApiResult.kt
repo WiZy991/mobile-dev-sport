@@ -9,6 +9,7 @@ sealed class ApiResult<out T> {
         val captchaId: String? = null,
         val captchaQuestion: String? = null,
         val retryAfterSec: Int? = null,
+        val waitToken: String? = null,
     ) : ApiResult<Nothing>()
     data object Loading : ApiResult<Nothing>()
     

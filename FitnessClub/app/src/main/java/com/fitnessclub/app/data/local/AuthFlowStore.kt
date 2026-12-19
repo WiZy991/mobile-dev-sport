@@ -28,6 +28,8 @@ class AuthFlowStore @Inject constructor(
     private val otpTicketKey = stringPreferencesKey("otp_registration_ticket")
     private val otpPhoneKey = stringPreferencesKey("otp_registration_phone")
     private val draftJsonKey = stringPreferencesKey("registration_draft_json")
+    private val emailWaitTokenKey = stringPreferencesKey("email_wait_token")
+    private val pendingEmailSetupKey = booleanPreferencesKey("pending_email_setup")
 
     val hasCompletedRegistration: Flow<Boolean> =
         context.authFlowPrefs.data.map { prefs -> prefs[completedKey] == true }
@@ -118,4 +120,31 @@ class AuthFlowStore @Inject constructor(
 
     suspend fun peekRegistrationDraft(): String? =
         context.authFlowPrefs.data.map { prefs -> prefs[draftJsonKey] }.first()?.trim()?.takeIf { it.isNotEmpty() }
+
+    suspend fun saveEmailWaitToken(token: String) {
+        val value = token.trim()
+        if (value.isEmpty()) return
+        context.authFlowPrefs.edit { prefs ->
+            prefs[emailWaitTokenKey] = value
+            prefs[pendingEmailSetupKey] = true
+        }
+    }
+
+    suspend fun peekEmailWaitToken(): String? =
+        context.authFlowPrefs.data.map { prefs -> prefs[emailWaitTokenKey] }.first()?.trim()?.takeIf { it.isNotEmpty() }
+
+    suspend fun peekPendingEmailSetup(): Boolean =
+        context.authFlowPrefs.data.map { prefs -> prefs[pendingEmailSetupKey] == true }.first()
+
+    suspend fun clearEmailWaitToken() {
+        context.authFlowPrefs.edit { prefs ->
+            prefs.remove(emailWaitTokenKey)
+        }
+    }
+
+    suspend fun clearPendingEmailSetup() {
+        context.authFlowPrefs.edit { prefs ->
+            prefs.remove(pendingEmailSetupKey)
+        }
+    }
 }

@@ -81,7 +81,7 @@ class AuthController extends AbstractController
             return $this->json(['error' => 'Аккаунт заблокирован. Обратитесь в клуб.', 'code' => 'user_blocked'], 403);
         }
 
-        $unverified = $this->emailVerificationRequired($user);
+        $unverified = $this->emailVerificationRequired($user, $this->appBridgeFrom($data));
         if ($unverified !== null) {
             return $unverified;
         }
@@ -220,30 +220,63 @@ class AuthController extends AbstractController
         );
 
         try {
-            $this->emailVerification->sendConfirmation($user);
+            $this->emailVerification->sendConfirmation($user, $this->appBridgeFrom($data));
         } catch (\Throwable) {
         }
 
-        return $this->json([
-            'error' => \App\Service\Auth\EmailVerificationService::VERIFICATION_REQUIRED_MESSAGE,
-            'code' => 'email_verification_required',
-        ], 403);
+        return $this->json($this->emailVerification->verificationRequiredPayload($user, $this->appBridgeFrom($data)), 403);
     }
 
-    private function emailVerificationRequired(User $user): ?JsonResponse
+    #[Route('/email-wait', name: 'api_auth_email_wait', methods: ['POST'])]
+    public function emailWait(Request $request): JsonResponse
+    {
+        $data = json_decode($request->getContent(), true) ?? [];
+        $waitToken = trim((string) ($data['wait_token'] ?? ''));
+        $user = $this->emailVerification->findUserByWaitToken($waitToken);
+        if ($user === null || $user->isBlocked()) {
+            return $this->json(['error' => 'Сессия подтверждения не найдена', 'code' => 'invalid_wait'], 401);
+        }
+        if (!$user->isEmailVerified()) {
+            return $this->json($this->emailVerification->verificationRequiredPayload($user, $this->appBridgeFrom($data)), 403);
+        }
+
+        $this->emailVerification->clearLoginTicket($user);
+
+        return $this->json($this->mobileTokens->issue($user, false));
+    }
+
+    #[Route('/email-ticket', name: 'api_auth_email_ticket', methods: ['POST'])]
+    public function emailTicket(Request $request): JsonResponse
+    {
+        $blocked = $this->abuse->enforceFromRequest($request, 'login');
+        if ($blocked !== null) {
+            return $blocked;
+        }
+
+        $data = json_decode($request->getContent(), true) ?? [];
+        $ticket = trim((string) ($data['ticket'] ?? ''));
+        $user = $this->emailVerification->consumeLoginTicket($ticket);
+        if ($user === null) {
+            return $this->json(['error' => 'Ссылка входа устарела. Откройте приложение ещё раз.', 'code' => 'invalid_email_ticket'], 401);
+        }
+
+        return $this->json($this->mobileTokens->issue($user, false));
+    }
+
+    private function emailVerificationRequired(User $user, ?string $appBridge = null): ?JsonResponse
     {
         if ($user->isEmailVerified()) {
             return null;
         }
-        try {
-            $this->emailVerification->ensureConfirmationSent($user);
-        } catch (\Throwable) {
-        }
 
-        return $this->json([
-            'error' => \App\Service\Auth\EmailVerificationService::VERIFICATION_REQUIRED_MESSAGE,
-            'code' => 'email_verification_required',
-        ], 403);
+        return $this->json($this->emailVerification->verificationRequiredPayload($user, $appBridge), 403);
+    }
+
+    private function appBridgeFrom(array $data): ?string
+    {
+        $bridge = trim((string) ($data['app_bridge'] ?? $data['appBridge'] ?? ''));
+
+        return $bridge !== '' ? $bridge : null;
     }
 
     #[Route('/refresh', name: 'api_auth_refresh', methods: ['POST'])]
@@ -258,6 +291,9 @@ class AuthController extends AbstractController
             fn () => $this->em->getRepository(User::class)->findOneBy(['apiRefreshToken' => $refresh]),
         );
         if ($user === null || $user->isBlocked()) {
+            return $this->json(['error' => 'Недействительный refresh-токен', 'code' => 'invalid_refresh'], 401);
+        }
+        if (!$user->isEmailVerified()) {
             return $this->json(['error' => 'Недействительный refresh-токен', 'code' => 'invalid_refresh'], 401);
         }
 

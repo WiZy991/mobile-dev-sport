@@ -221,6 +221,19 @@ data class RegisterRequest(
 
     @SerializedName("captcha_answer")
     val captchaAnswer: String? = null,
+
+    @SerializedName("app_bridge")
+    val appBridge: String? = null,
+)
+
+data class EmailWaitRequest(
+    @SerializedName("wait_token")
+    val waitToken: String,
+)
+
+data class EmailTicketRequest(
+    @SerializedName("ticket")
+    val ticket: String,
 )
 
 data class OtpRequestBody(

@@ -30,6 +30,8 @@
 -keepclassmembers class com.fitnessclub.app.data.repository.** {
     @com.google.gson.annotations.SerializedName <fields>;
 }
+-keep class com.fitnessclub.app.data.repository.ApiJsonError { <fields>; }
+-keep class com.fitnessclub.app.data.repository.CaptchaPayload { <fields>; }
 # Дневник тренировок лежит на телефоне JSON-ом с именами полей без @SerializedName:
 # переименование полей R8 = старые записи не читаются и затираются.
 -keep class com.fitnessclub.app.data.local.DiaryExercise { <fields>; <init>(...); }
