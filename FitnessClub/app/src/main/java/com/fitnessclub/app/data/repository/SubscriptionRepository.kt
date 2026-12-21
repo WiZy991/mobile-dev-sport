@@ -10,7 +10,10 @@ import com.fitnessclub.app.data.api.SubscriptionPaymentQuoteResponse
 import com.fitnessclub.app.data.model.Subscription
 import com.fitnessclub.app.data.model.SubscriptionPlan
 import com.google.gson.annotations.SerializedName
+import android.content.Context
 import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import javax.inject.Inject
@@ -28,14 +31,27 @@ data class PromoValidationResult(
 class SubscriptionRepository @Inject constructor(
     private val api: FitnessApi,
     private val gson: Gson,
+    @ApplicationContext private val context: Context,
 ) {
-    
+    private val cachePrefs = context.getSharedPreferences("subscription_cache", Context.MODE_PRIVATE)
+
+    fun cachedSubscriptions(): List<Subscription>? {
+        val raw = cachePrefs.getString(KEY_MY_SUBSCRIPTIONS, null)?.trim().orEmpty()
+        if (raw.isEmpty()) return null
+        return runCatching {
+            val type = object : TypeToken<List<Subscription>>() {}.type
+            gson.fromJson<List<Subscription>>(raw, type)
+        }.getOrNull()
+    }
+
     fun getMySubscriptions(): Flow<ApiResult<List<Subscription>>> = flow {
         emit(ApiResult.Loading)
         try {
             val response = api.getMySubscriptions()
             if (response.isSuccessful && response.body() != null) {
-                emit(ApiResult.Success(response.body()!!))
+                val body = response.body()!!
+                cachePrefs.edit().putString(KEY_MY_SUBSCRIPTIONS, gson.toJson(body)).apply()
+                emit(ApiResult.Success(body))
             } else {
                 emit(ApiResult.Error("Ошибка загрузки абонементов", response.code()))
             }
@@ -44,6 +60,10 @@ class SubscriptionRepository @Inject constructor(
         } catch (e: Exception) {
             emit(ApiResult.Error(e.userMessage("Неизвестная ошибка")))
         }
+    }
+
+    companion object {
+        private const val KEY_MY_SUBSCRIPTIONS = "my_subscriptions_json"
     }
     
     fun getSubscriptionPlans(): Flow<ApiResult<List<SubscriptionPlan>>> = flow {

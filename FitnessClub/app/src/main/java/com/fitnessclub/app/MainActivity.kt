@@ -15,9 +15,12 @@ import androidx.fragment.app.FragmentActivity
 import androidx.core.view.WindowCompat
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -36,7 +39,14 @@ import com.fitnessclub.app.data.repository.ClubRepository
 import com.fitnessclub.app.push.PushTokenRegistrar
 import com.fitnessclub.app.ui.components.ForceUpdateGate
 import com.fitnessclub.app.ui.navigation.NavGraph
+import com.fitnessclub.app.ui.startup.SLOW_LOAD_NOTICE_MESSAGE
+import com.fitnessclub.app.ui.startup.SLOW_LOAD_NOTICE_TITLE
+import com.fitnessclub.app.ui.startup.STARTUP_SLOW_LOAD_MS
+import com.fitnessclub.app.ui.startup.shouldRevealApp
+import com.fitnessclub.app.ui.startup.shouldShowSlowLoadNotice
 import com.fitnessclub.app.ui.theme.FitnessClubTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -88,12 +98,26 @@ class MainActivity : FragmentActivity() {
                     color = MaterialTheme.colorScheme.background
                 ) {
                     var sessionReady by remember { mutableStateOf(false) }
+                    var showSlowLoadNotice by remember { mutableStateOf(false) }
                     val navController = rememberNavController()
                     val isLoggedIn by authRepository.isLoggedIn().collectAsState(initial = false)
 
                     LaunchedEffect(Unit) {
-                        authRepository.bootstrapSession()
+                        authRepository.hydrateLocalSession()
+                        val startedAt = System.currentTimeMillis()
+                        var bootstrapFinished = false
+                        val bootstrapJob = launch {
+                            authRepository.bootstrapSession()
+                            bootstrapFinished = true
+                        }
+                        while (!shouldRevealApp(true, bootstrapFinished, System.currentTimeMillis() - startedAt)) {
+                            delay(100)
+                        }
                         sessionReady = true
+                        if (shouldShowSlowLoadNotice(bootstrapFinished, System.currentTimeMillis() - startedAt)) {
+                            showSlowLoadNotice = true
+                        }
+                        bootstrapJob.join()
                     }
 
                     LaunchedEffect(sessionReady) {
@@ -135,6 +159,18 @@ class MainActivity : FragmentActivity() {
                                 isLoggedIn = isLoggedIn
                             )
                             ForceUpdateGate(clubRepository = clubRepository)
+                            if (showSlowLoadNotice) {
+                                AlertDialog(
+                                    onDismissRequest = { showSlowLoadNotice = false },
+                                    title = { Text(SLOW_LOAD_NOTICE_TITLE) },
+                                    text = { Text(SLOW_LOAD_NOTICE_MESSAGE) },
+                                    confirmButton = {
+                                        TextButton(onClick = { showSlowLoadNotice = false }) {
+                                            Text("Закрыть")
+                                        }
+                                    },
+                                )
+                            }
                         }
                     }
                 }

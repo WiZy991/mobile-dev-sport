@@ -556,6 +556,10 @@ class AuthRepository @Inject constructor(
      * Ошибка refresh, 401 и офлайн сессию не стирают. Сброс — только «Выйти»
      * или удаление приложения (DataStore живёт в файлах приложения).
      */
+    suspend fun hydrateLocalSession() {
+        tokenManager.awaitHydrated()
+    }
+
     suspend fun bootstrapSession() {
         tokenManager.awaitHydrated()
         val refresh = tokenManager.getRefreshToken()?.trim().orEmpty()

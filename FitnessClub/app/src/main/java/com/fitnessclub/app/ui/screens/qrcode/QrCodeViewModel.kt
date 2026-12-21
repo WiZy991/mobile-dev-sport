@@ -12,6 +12,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -128,24 +129,36 @@ class QrCodeViewModel @Inject constructor(
         if (!force && entryBlockCachedAtMs > 0L && now - entryBlockCachedAtMs < ENTRY_BLOCK_TTL_MS) {
             return cachedEntryBlock
         }
-        val reason = when (val result = subscriptionRepository.getMySubscriptions().first { it !is ApiResult.Loading }) {
-            is ApiResult.Success -> {
-                val todayIso = java.time.LocalDate.now().toString()
-                val active = result.data.filter { it.isCurrentOn(todayIso) && !it.isFrozen && it.status == SubscriptionStatus.ACTIVE }
-                when {
-                    active.isEmpty() -> "Нет активного абонемента. Оформите абонемент, чтобы войти в зал."
-                    active.none { sub ->
-                        val left = sub.visitsLeft
-                        left == null || left > 0
-                    } -> "Посещения по абонементу закончились. Купите новый или продлите текущий."
-                    else -> null
-                }
-            }
-            else -> null
+        val cached = subscriptionRepository.cachedSubscriptions()
+        if (!force && cached != null) {
+            val reason = entryBlockReasonFor(cached)
+            cachedEntryBlock = reason
+            entryBlockCachedAtMs = System.currentTimeMillis()
+            return reason
+        }
+        val network = withTimeoutOrNull(ENTRY_NETWORK_WAIT_MS) {
+            subscriptionRepository.getMySubscriptions().first { it !is ApiResult.Loading }
+        }
+        val reason = when (network) {
+            is ApiResult.Success -> entryBlockReasonFor(network.data)
+            else -> cached?.let { entryBlockReasonFor(it) }
         }
         cachedEntryBlock = reason
         entryBlockCachedAtMs = System.currentTimeMillis()
         return reason
+    }
+
+    private fun entryBlockReasonFor(subscriptions: List<com.fitnessclub.app.data.model.Subscription>): String? {
+        val todayIso = java.time.LocalDate.now().toString()
+        val active = subscriptions.filter { it.isCurrentOn(todayIso) && !it.isFrozen && it.status == SubscriptionStatus.ACTIVE }
+        return when {
+            active.isEmpty() -> "Нет активного абонемента. Оформите абонемент, чтобы войти в зал."
+            active.none { sub ->
+                val left = sub.visitsLeft
+                left == null || left > 0
+            } -> "Посещения по абонементу закончились. Купите новый или продлите текущий."
+            else -> null
+        }
     }
 
     private fun startQrRotation() {
@@ -249,5 +262,6 @@ class QrCodeViewModel @Inject constructor(
 
     companion object {
         private const val ENTRY_BLOCK_TTL_MS = 60_000L
+        private const val ENTRY_NETWORK_WAIT_MS = 2_000L
     }
 }
