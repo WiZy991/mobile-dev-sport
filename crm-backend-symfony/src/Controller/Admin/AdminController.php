@@ -771,6 +771,55 @@ class AdminController extends AbstractController
         return $names !== [] ? implode(', ', $names) : '—';
     }
 
+    #[Route('/trainers/{id}', name: 'admin_trainer_show', requirements: ['id' => '\\d+'], methods: ['GET'])]
+    public function showTrainer(int $id): Response
+    {
+        $menu = $this->buildMenu();
+        $trainer = $this->em->getRepository(Trainer::class)->find($id);
+        if (!$trainer instanceof Trainer) {
+            throw $this->createNotFoundException();
+        }
+
+        $staff = $this->findStaffUserForTrainer($trainer);
+        $rentals = $staff instanceof StaffUser ? $this->staffClubRental->rentalsForStaff($staff) : [];
+        $trainings = $this->em->getRepository(Training::class)->findBy(
+            ['trainer' => $trainer],
+            ['startAt' => 'DESC'],
+            50
+        );
+
+        $activities = [];
+        foreach ($trainings as $training) {
+            $activities[] = ['type' => 'training', 'entity' => $training, 'date' => $training->getStartAt()];
+        }
+        if ($staff instanceof StaffUser) {
+            $accessLogs = $this->em->createQueryBuilder()
+                ->select('a')
+                ->from(AccessLog::class, 'a')
+                ->where('a.staffUser = :staff')->andWhere('a.result = :result')
+                ->setParameter('staff', $staff)->setParameter('result', 'granted')
+                ->orderBy('a.id', 'DESC')
+                ->setMaxResults(400)
+                ->getQuery()->getResult();
+            foreach ($this->visitSessions->sessionsFromLogs($accessLogs) as $session) {
+                $activities[] = ['type' => 'visit', 'entity' => $session, 'date' => $session['date']];
+            }
+        }
+        usort($activities, static fn ($a, $b) => $b['date'] <=> $a['date']);
+        $activities = array_slice($activities, 0, 300);
+
+        return $this->render('admin/trainer_show.html.twig', [
+            'menu' => $menu,
+            'current' => 'trainers',
+            'trainer' => $trainer,
+            'staff' => $staff,
+            'rentals' => $rentals,
+            'trainings' => $trainings,
+            'activities' => $activities,
+            'isCurrentlyInside' => $staff instanceof StaffUser && $this->occupancy->isStaffCurrentlyInside($staff),
+        ]);
+    }
+
     #[Route('/clients/{id}', name: 'admin_client_show', requirements: ['id' => '\\d+'], methods: ['GET'])]
     public function showClient(int $id): Response
     {
@@ -4164,6 +4213,12 @@ class AdminController extends AbstractController
             }
             $productFilter = trim((string) $request->query->get('product', ''));
             $productFilter = $this->applySaleProductFilter($qb, $productFilter);
+            $sumQb = clone $qb;
+            $sumQb->resetDQLPart('orderBy');
+            $filteredTotal = (float) $sumQb
+                ->select('COALESCE(SUM(s.total), 0)')
+                ->getQuery()
+                ->getSingleScalarResult();
             [$sales, $page, $totalItems, $totalPages, $perPage] = $this->paginateQb($qb, 's', $request);
             $products = $this->em->getRepository(Product::class)->findBy(['isActive' => true], ['name' => 'ASC']);
             $salePlans = $this->planCatalog->sortForDisplay(
@@ -4182,6 +4237,7 @@ class AdminController extends AbstractController
                 'filterPaymentMethod' => $paymentFilter,
                 'dateFrom' => $dateFromRaw,
                 'dateTo' => $dateToRaw,
+                'filteredTotal' => $filteredTotal,
                 'page' => $page,
                 'perPage' => $perPage,
                 'totalItems' => $totalItems,
@@ -4235,11 +4291,12 @@ class AdminController extends AbstractController
             }
             $visitStats = $this->visitReport->countByClub($period->from, $period->toExclusive);
             $qb = $this->em->createQueryBuilder()
-                ->select('a', 'c', 'au', 'asf')
+                ->select('a', 'c', 'au', 'asf', 'astr')
                 ->from(AccessLog::class, 'a')
                 ->leftJoin('a.club', 'c')
                 ->leftJoin('a.user', 'au')
                 ->leftJoin('a.staffUser', 'asf')
+                ->leftJoin('asf.trainer', 'astr')
                 ->where('a.result = :result')
                 ->andWhere('a.eventType = :eventType')
                 ->andWhere('a.createdAt >= :from')

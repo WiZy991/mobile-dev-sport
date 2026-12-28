@@ -51,6 +51,7 @@ final class AdminRouteSectionMapper
         'admin_training_new' => 'schedule',
         'admin_training_update' => 'schedule',
         'admin_training_delete' => 'schedule',
+        'admin_trainer_show' => 'trainers',
         'admin_trainer_new' => 'trainers',
         'admin_product_toggle' => 'warehouse',
         'admin_product_stock' => 'warehouse',

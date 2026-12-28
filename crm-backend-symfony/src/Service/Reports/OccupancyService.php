@@ -340,6 +340,7 @@ final class OccupancyService
                 'kind' => $kind,
                 'user' => $user,
                 'staff' => $staff,
+                'trainer_id' => $kind === 'staff' && $staff instanceof StaffUser ? $staff->getTrainer()?->getId() : null,
                 'name' => $name,
                 'phone' => $phone !== '' ? $phone : '—',
                 'entered_at' => new \DateTimeImmutable((string) $r['entered_at'], new \DateTimeZone('UTC')),

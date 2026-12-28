@@ -47,7 +47,13 @@
                             <tr>
                                 <td>
                                     {% if row.kind == 'staff' %}
-                                        <span class="badge text-bg-secondary me-1">Тренер</span>{{ row.name }}
+                                        <span class="badge text-bg-secondary me-1">Тренер</span>
+                                        {% set trainerId = row.trainer_id|default(row.staff and row.staff.trainer ? row.staff.trainer.id : null) %}
+                                        {% if trainerId %}
+                                            <a href="{{ path('admin_trainer_show', {id: trainerId}) }}" class="link-light text-decoration-none">{{ row.name }}</a>
+                                        {% else %}
+                                            {{ row.name }}
+                                        {% endif %}
                                     {% elseif row.user %}
                                         <a href="{{ path('admin_client_show', {id: row.user.id}) }}" class="link-light text-decoration-none">{{ row.name }}</a>
                                     {% else %}

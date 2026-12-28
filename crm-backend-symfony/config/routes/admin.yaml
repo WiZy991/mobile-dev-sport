@@ -227,6 +227,12 @@ admin_training_new:
   controller: App\Controller\Admin\AdminController::createTraining
   methods: [POST]
 
+admin_trainer_show:
+  path: /admin/trainers/{id}
+  controller: App\Controller\Admin\AdminController::showTrainer
+  methods: [GET]
+  requirements: { id: '\d+' }
+
 admin_trainer_new:
   path: /admin/trainers/new
   controller: App\Controller\Admin\AdminController::createStaff

@@ -107,7 +107,9 @@
                 {% set photoSrc = trainers.trainer_photo_src(t.photoUrl)|trim %}
                 {% set rentalMap = rentalsByTrainerId[t.id]|default({}) %}
                 <tr>
-                    <td>{{ t.id }}</td>
+                    <td>
+                        <a href="{{ path('admin_trainer_show', {id: t.id}) }}" class="link-light text-decoration-none">{{ t.id }}</a>
+                    </td>
                     <td>
                         {% if admin_can_coach() %}
                             <div class="trainer-photo-tile {% if not photoSrc %}trainer-photo-tile--empty{% endif %}">
@@ -140,7 +142,7 @@
                         {% endif %}
                     </td>
                     <td>
-                        {{ t.name }}
+                        <a href="{{ path('admin_trainer_show', {id: t.id}) }}" class="link-light text-decoration-none">{{ t.name }}</a>
                         <a href="{{ path('admin_section', {section: 'schedule'}) }}?date={{ "now"|date("Y-m-d") }}" class="btn btn-sm btn-outline-secondary ms-1 py-0" title="Расписание">📅</a>
                     </td>
                     <td class="small">{{ t.email ?? '—' }}</td>

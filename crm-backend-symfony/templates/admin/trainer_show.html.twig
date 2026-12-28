@@ -1,0 +1,200 @@
+{% extends 'admin/base.html.twig' %}
+
+{% block title %}CRM FitnessClub — Тренер {{ trainer.name }}{% endblock %}
+
+{% block body %}
+    {% set photoUrl = trainer.photoUrl %}
+    {% if photoUrl %}
+        {% if photoUrl starts with 'http://' or photoUrl starts with 'https://' %}
+            {% set photoSrc = photoUrl %}
+        {% elseif photoUrl starts with '/' %}
+            {% set photoSrc = app.request.schemeAndHttpHost ~ photoUrl %}
+        {% else %}
+            {% set photoSrc = app.request.schemeAndHttpHost ~ '/' ~ photoUrl %}
+        {% endif %}
+    {% else %}
+        {% set photoSrc = '' %}
+    {% endif %}
+
+    <div class="content-header">
+        <div>
+            <a href="{{ path('admin_section', {section: 'trainers'}) }}" class="small text-secondary text-decoration-none">← Тренеры</a>
+            <h1 class="h4 mb-0 mt-1">Тренер: {{ trainer.name }}</h1>
+        </div>
+        <div class="d-flex gap-2 align-items-center flex-wrap">
+            {% if trainer.publicationStatus == 'published' %}
+                <span class="badge text-bg-success">Опубликован</span>
+            {% elseif trainer.publicationStatus == 'moderation' %}
+                <span class="badge text-bg-warning text-dark">Модерация</span>
+            {% else %}
+                <span class="badge text-bg-secondary">Скрыт</span>
+            {% endif %}
+            {% if isCurrentlyInside %}
+                <span class="badge bg-success">Сейчас в зале</span>
+            {% endif %}
+            <a href="{{ path('admin_section', {section: 'schedule'}) }}?date={{ "now"|date("Y-m-d") }}" class="btn btn-sm btn-outline-secondary">Расписание</a>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-md-4">
+            <div class="content-card h-100">
+                <div class="d-flex gap-3 align-items-start">
+                    {% if photoSrc %}
+                        <img src="{{ photoSrc }}" alt="{{ trainer.name }}" class="rounded" style="width:88px;height:88px;object-fit:cover;">
+                    {% else %}
+                        <div class="rounded d-flex align-items-center justify-content-center text-secondary" style="width:88px;height:88px;border:1px dashed rgba(255,255,255,.2);">Нет фото</div>
+                    {% endif %}
+                    <div>
+                        <div class="text-secondary small mb-2">Профиль</div>
+                        <div class="mb-1"><strong>ID:</strong> {{ trainer.id }}</div>
+                        <div class="mb-1"><strong>Телефон:</strong> {{ trainer.phone ?? '—' }}</div>
+                        <div class="mb-1"><strong>Email:</strong> {{ trainer.email ?? '—' }}</div>
+                        <div class="mb-1"><strong>Специализация:</strong> {{ trainer.specialization ?? '—' }}</div>
+                        <div class="mb-1"><strong>Рейтинг:</strong> {{ trainer.rating is not null ? trainer.rating : '—' }}</div>
+                    </div>
+                </div>
+                {% if trainer.description %}
+                    <p class="small text-secondary mb-0 mt-3">{{ trainer.description }}</p>
+                {% endif %}
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="content-card h-100">
+                <div class="text-secondary small mb-2">Приложение специалиста</div>
+                {% if staff %}
+                    <div class="mb-1"><strong>Вход:</strong> {{ staff.email }}</div>
+                    <div class="mb-1"><strong>Статус:</strong>
+                        {% if staff.registrationStatus == 'approved' %}одобрен
+                        {% elseif staff.registrationStatus == 'pending' %}ожидает
+                        {% elseif staff.registrationStatus == 'rejected' %}отклонён
+                        {% else %}{{ staff.registrationStatus }}{% endif %}
+                    </div>
+                    <div class="mb-1"><strong>Активен:</strong> {{ staff.active ? 'да' : 'нет' }}</div>
+                {% else %}
+                    <div class="text-secondary">Аккаунт приложения специалиста ещё не создан. Для входа нужен email в карточке тренера.</div>
+                {% endif %}
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="content-card h-100">
+                <div class="text-secondary small mb-2">Аренда Unlim</div>
+                {% if rentals is not empty %}
+                    {% for rental in rentals %}
+                        <div class="mb-1">{{ rental.club.name }} до {{ rental.paidUntil|date('d.m.Y') }}</div>
+                    {% endfor %}
+                {% else %}
+                    <div class="text-secondary">Аренда не оформлена.</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    {% set activityPreview = 10 %}
+    {% set activityList = activities|default([]) %}
+    <div class="content-card mb-3">
+        <div class="d-flex align-items-center justify-content-between mb-2">
+            <div class="text-primary small fw-semibold text-uppercase">Лента активности</div>
+            {% if activityList|length > 0 %}
+                <button type="button" class="btn btn-sm btn-outline-secondary py-0" id="activity-feed-toggle"
+                        data-bs-toggle="collapse" data-bs-target="#activity-feed-body" aria-expanded="true">
+                    Свернуть
+                </button>
+            {% endif %}
+        </div>
+        <div class="small collapse show" id="activity-feed-body">
+            {% for a in activityList %}
+                {% if loop.index == activityPreview + 1 %}
+                    <div class="collapse" id="activity-feed-more">
+                {% endif %}
+                <div class="d-flex align-items-start mb-2 pb-2 border-bottom border-secondary">
+                    <span class="text-secondary me-2 text-nowrap" style="min-width: 92px;">
+                        {{ a.date|date('d.m.Y H:i', 'Asia/Vladivostok') }}
+                    </span>
+                    {% if a.type == 'training' %}
+                        <span class="badge bg-info me-2">Тренировка</span>
+                        {{ a.entity.name }} · {{ a.entity.startAt|date('d.m H:i') }}
+                    {% elseif a.type == 'visit' %}
+                        {% set s = a.entity %}
+                        {% if s.entry %}
+                            <span class="badge bg-success me-2">Визит</span>
+                            <span>
+                                вход <strong>{{ s.entry.createdAt|date('H:i', 'Asia/Vladivostok') }}</strong>
+                                {% if s.exit %}
+                                    → выход <strong>{{ s.exit.createdAt|date('H:i', 'Asia/Vladivostok') }}</strong>{% if s.exit.createdAt|date('Y-m-d', 'Asia/Vladivostok') != s.entry.createdAt|date('Y-m-d', 'Asia/Vladivostok') %} ({{ s.exit.createdAt|date('d.m', 'Asia/Vladivostok') }}){% endif %}
+                                    {% if s.duration_min is not null %}
+                                        <span class="text-secondary">· {{ s.duration_min >= 60 ? (s.duration_min // 60) ~ ' ч ' : '' }}{{ s.duration_min % 60 }} мин</span>
+                                    {% endif %}
+                                    {% if s.auto %}<span class="text-secondary">(авто-выход)</span>{% endif %}
+                                {% else %}
+                                    <span class="text-secondary">→ выход не отмечен</span>
+                                {% endif %}
+                                {% if s.entry.club %}<span class="text-secondary">· {{ s.entry.club.name }}</span>{% endif %}
+                            </span>
+                        {% else %}
+                            <span class="badge bg-secondary me-2">Выход QR</span>
+                            выход <strong>{{ s.exit.createdAt|date('H:i', 'Asia/Vladivostok') }}</strong>
+                            <span class="text-secondary">(вход не найден)</span>
+                        {% endif %}
+                    {% endif %}
+                </div>
+                {% if loop.last and loop.length > activityPreview %}
+                    </div>
+                    <button type="button" class="btn btn-sm btn-link px-0" id="activity-feed-more-btn"
+                            data-bs-toggle="collapse" data-bs-target="#activity-feed-more" aria-expanded="false"
+                            data-label-more="Показать все ({{ loop.length }})" data-label-less="Скрыть старые">
+                        Показать все ({{ loop.length }})
+                    </button>
+                {% endif %}
+            {% else %}
+                <div class="text-secondary">Пока нет посещений и тренировок</div>
+            {% endfor %}
+        </div>
+    </div>
+    <script>
+        (function () {
+            var body = document.getElementById('activity-feed-body');
+            var toggle = document.getElementById('activity-feed-toggle');
+            if (body && toggle) {
+                body.addEventListener('shown.bs.collapse', function (e) { if (e.target === body) toggle.textContent = 'Свернуть'; });
+                body.addEventListener('hidden.bs.collapse', function (e) { if (e.target === body) toggle.textContent = 'Развернуть'; });
+            }
+            var more = document.getElementById('activity-feed-more');
+            var moreBtn = document.getElementById('activity-feed-more-btn');
+            if (more && moreBtn) {
+                more.addEventListener('shown.bs.collapse', function (e) { e.stopPropagation(); moreBtn.textContent = moreBtn.dataset.labelLess; });
+                more.addEventListener('hidden.bs.collapse', function (e) { e.stopPropagation(); moreBtn.textContent = moreBtn.dataset.labelMore; });
+            }
+        })();
+    </script>
+
+    <div class="content-card">
+        <div class="text-primary small fw-semibold text-uppercase mb-2">Тренировки</div>
+        <div class="table-responsive">
+            <table class="table table-sm table-dark align-middle mb-0">
+                <thead>
+                <tr>
+                    <th>Название</th>
+                    <th>Тип</th>
+                    <th>Начало</th>
+                    <th>Записано</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for t in trainings %}
+                    <tr>
+                        <td>{{ t.name }}</td>
+                        <td>{{ t.type }}</td>
+                        <td>{{ t.startAt|date('d.m.Y H:i') }}</td>
+                        <td>{{ t.currentParticipants }} / {{ t.maxParticipants }}</td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="4" class="text-center text-secondary">Тренировок пока нет.</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% endblock %}

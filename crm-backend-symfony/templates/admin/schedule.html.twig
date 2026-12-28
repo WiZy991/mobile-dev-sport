@@ -99,7 +99,13 @@
           {% elseif ttype == 'extra' %}<span class="badge bg-info">доп</span>
           {% else %}<span class="badge bg-secondary">группа</span>{% endif %}
         </td>
-        <td>{{ t.trainerName ?? '—' }}</td>
+        <td>
+          {% if t.trainer %}
+            <a href="{{ path('admin_trainer_show', {id: t.trainer.id}) }}" class="link-light text-decoration-none">{{ t.trainerName ?? t.trainer.name }}</a>
+          {% else %}
+            {{ t.trainerName ?? '—' }}
+          {% endif %}
+        </td>
         <td>{{ t.startAt|date('d.m.Y H:i') }}</td>
         <td>{{ t.endAt|date('d.m.Y H:i') }}</td>
         <td>{{ t.maxParticipants }}</td>

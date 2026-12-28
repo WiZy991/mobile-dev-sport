@@ -52,7 +52,12 @@
                                 <td>
                                     {% if row.kind == 'staff' and row.staff %}
                                         <span class="badge text-bg-secondary me-1">Тренер</span>
-                                        {{ row.name }}
+                                        {% set trainerId = row.trainer_id|default(row.staff.trainer ? row.staff.trainer.id : null) %}
+                                        {% if trainerId %}
+                                            <a href="{{ path('admin_trainer_show', {id: trainerId}) }}" class="link-light text-decoration-none">{{ row.name }}</a>
+                                        {% else %}
+                                            {{ row.name }}
+                                        {% endif %}
                                     {% elseif row.user %}
                                         <a href="{{ path('admin_client_show', {id: row.user.id}) }}" class="link-light text-decoration-none">{{ row.name }}</a>
                                     {% else %}
@@ -218,7 +223,11 @@
                                 <a href="{{ path('admin_client_show', {id: visit.user.id}) }}" class="link-light text-decoration-none">{{ visit.user.name }}</a>
                             {% elseif visit.staffUser %}
                                 <span class="badge text-bg-secondary me-1">Тренер</span>
-                                {{ visit.staffUser.name != '' ? visit.staffUser.name : visit.staffUser.email }}
+                                {% if visit.staffUser.trainer %}
+                                    <a href="{{ path('admin_trainer_show', {id: visit.staffUser.trainer.id}) }}" class="link-light text-decoration-none">{{ visit.staffUser.name != '' ? visit.staffUser.name : visit.staffUser.email }}</a>
+                                {% else %}
+                                    {{ visit.staffUser.name != '' ? visit.staffUser.name : visit.staffUser.email }}
+                                {% endif %}
                             {% else %}
                                 <span class="text-secondary" title="{{ visit.rawData }}">Без профиля</span>
                             {% endif %}

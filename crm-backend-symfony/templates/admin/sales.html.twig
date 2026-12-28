@@ -73,6 +73,13 @@
             Старые ручные выдачи абонемента писались как «Наличные» — это не значит, что брали кэш.
             Новые: выбирайте <strong>Сертификат</strong> / <strong>Уже оплачено</strong> / <strong>Бартер</strong> / <strong>Служебный</strong>.
         </p>
+        <div class="d-flex flex-wrap align-items-end justify-content-between gap-2 mt-3 pt-3 border-top border-secondary">
+            <div>
+                <div class="small text-secondary">Сумма по фильтру</div>
+                <div class="h4 text-success mb-0">{{ filteredTotal|default(0)|number_format(0, '', ' ') }} ₽</div>
+            </div>
+            <div class="small text-secondary">{{ totalItems|default(0) }} продаж</div>
+        </div>
     </div>
 
     {% if admin_can_mutate() %}
