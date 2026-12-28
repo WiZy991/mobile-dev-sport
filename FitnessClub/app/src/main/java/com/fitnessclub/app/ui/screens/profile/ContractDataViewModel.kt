@@ -5,15 +5,18 @@ import androidx.lifecycle.viewModelScope
 import com.fitnessclub.app.data.api.ApiResult
 import com.fitnessclub.app.data.api.NO_CONNECTION_MESSAGE
 import com.fitnessclub.app.data.model.User
+import com.fitnessclub.app.data.network.NetworkMonitor
 import com.fitnessclub.app.data.repository.AuthRepository
 import com.fitnessclub.app.data.repository.ClubRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -43,7 +46,10 @@ data class ContractDataUiState(
 class ContractDataViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val clubRepository: ClubRepository,
+    private val networkMonitor: NetworkMonitor,
 ) : ViewModel() {
+
+    private var loadJob: Job? = null
 
     private val _uiState = MutableStateFlow(ContractDataUiState())
     val uiState: StateFlow<ContractDataUiState> = _uiState.asStateFlow()
@@ -55,6 +61,13 @@ class ContractDataViewModel @Inject constructor(
 
     init {
         load()
+        viewModelScope.launch {
+            var wasOnline = networkMonitor.online.value
+            networkMonitor.online.collect { online ->
+                if (online && !wasOnline) load()
+                wasOnline = online
+            }
+        }
         viewModelScope.launch {
             when (val club = clubRepository.getClubInfo()) {
                 is ApiResult.Success -> _uiState.update {
@@ -69,15 +82,23 @@ class ContractDataViewModel @Inject constructor(
     }
 
     fun load() {
-        viewModelScope.launch {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, loadError = null) }
             when (val result = authRepository.refreshCurrentUserResult()) {
                 is ApiResult.Success -> applyUser(result.data)
-                is ApiResult.Error -> _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        loadError = result.message.ifBlank { NO_CONNECTION_MESSAGE },
-                    )
+                is ApiResult.Error -> {
+                    val cached = authRepository.getCurrentUser().first()
+                    if (cached != null) {
+                        applyUser(cached)
+                    } else {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                loadError = result.message.ifBlank { NO_CONNECTION_MESSAGE },
+                            )
+                        }
+                    }
                 }
                 is ApiResult.Loading -> Unit
             }

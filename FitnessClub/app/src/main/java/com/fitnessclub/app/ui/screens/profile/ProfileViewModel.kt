@@ -7,11 +7,13 @@ import com.fitnessclub.app.data.api.FitnessApi
 import com.fitnessclub.app.data.api.UserStats
 import com.fitnessclub.app.data.model.Subscription
 import com.fitnessclub.app.data.model.User
+import com.fitnessclub.app.data.network.NetworkMonitor
 import com.fitnessclub.app.data.repository.AuthRepository
 import com.fitnessclub.app.data.repository.ClubRepository
 import com.fitnessclub.app.data.repository.SubscriptionRepository
 import com.fitnessclub.app.ui.util.addressWithoutCity
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -28,7 +30,8 @@ class ProfileViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val subscriptionRepository: SubscriptionRepository,
     private val clubRepository: ClubRepository,
-    private val api: FitnessApi
+    private val api: FitnessApi,
+    private val networkMonitor: NetworkMonitor,
 ) : ViewModel() {
     
     private val _uiState = MutableStateFlow(ProfileUiState())
@@ -36,16 +39,36 @@ class ProfileViewModel @Inject constructor(
     
     private val _events = MutableSharedFlow<ProfileEvent>()
     val events: SharedFlow<ProfileEvent> = _events.asSharedFlow()
+
+    private var profileJob: Job? = null
+    private var clubJob: Job? = null
+    private var subscriptionsJob: Job? = null
+    private var statsJob: Job? = null
     
     init {
-        loadProfile()
-        loadClubAddress()
-        loadSubscriptions()
-        loadStats()
+        viewModelScope.launch {
+            authRepository.getCurrentUser().collect { user ->
+                _uiState.update {
+                    it.copy(
+                        user = user,
+                        preferredClubId = user?.clubId ?: it.preferredClubId,
+                    )
+                }
+            }
+        }
+        refresh()
+        viewModelScope.launch {
+            var wasOnline = networkMonitor.online.value
+            networkMonitor.online.collect { online ->
+                if (online && !wasOnline) refresh()
+                wasOnline = online
+            }
+        }
     }
 
     private fun loadClubAddress() {
-        viewModelScope.launch {
+        clubJob?.cancel()
+        clubJob = viewModelScope.launch {
             when (val result = clubRepository.getClubInfo()) {
                 is ApiResult.Success -> {
                     val info = result.data
@@ -75,23 +98,15 @@ class ProfileViewModel @Inject constructor(
     }
     
     private fun loadProfile() {
-        viewModelScope.launch {
-            authRepository.getCurrentUser().collect { user ->
-                _uiState.update {
-                    it.copy(
-                        user = user,
-                        preferredClubId = user?.clubId ?: it.preferredClubId,
-                    )
-                }
-            }
-        }
-        viewModelScope.launch {
-            runCatching { authRepository.refreshCurrentUser() }
+        profileJob?.cancel()
+        profileJob = viewModelScope.launch {
+            authRepository.refreshCurrentUser()
         }
     }
     
     private fun loadSubscriptions() {
-        viewModelScope.launch {
+        subscriptionsJob?.cancel()
+        subscriptionsJob = viewModelScope.launch {
             subscriptionRepository.getMySubscriptions().collect { result ->
                 when (result) {
                     is ApiResult.Loading -> {
@@ -105,9 +120,12 @@ class ProfileViewModel @Inject constructor(
                         )
                     }
                     is ApiResult.Error -> {
+                        val cached = subscriptionRepository.cachedSubscriptions().orEmpty()
+                        val shown = cached.ifEmpty { _uiState.value.subscriptions }
                         _uiState.value = _uiState.value.copy(
                             isLoadingSubscriptions = false,
-                            error = result.message
+                            subscriptions = shown,
+                            error = if (shown.isEmpty()) result.message else null,
                         )
                     }
                 }
@@ -183,12 +201,15 @@ class ProfileViewModel @Inject constructor(
     }
 
     private fun loadStats() {
-        viewModelScope.launch {
+        statsJob?.cancel()
+        statsJob = viewModelScope.launch {
             try {
                 val res = api.getUserStats()
                 if (res.isSuccessful) {
                     res.body()?.let { stats -> _uiState.update { it.copy(stats = stats) } }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (_: Exception) { }
         }
     }

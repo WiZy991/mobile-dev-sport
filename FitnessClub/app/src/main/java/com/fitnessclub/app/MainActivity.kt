@@ -34,6 +34,7 @@ import com.fitnessclub.app.data.local.AppLanguage
 import com.fitnessclub.app.data.local.AppSettingsStore
 import com.fitnessclub.app.data.local.ThemeMode
 import androidx.navigation.compose.rememberNavController
+import com.fitnessclub.app.data.network.NetworkMonitor
 import com.fitnessclub.app.data.repository.AuthRepository
 import com.fitnessclub.app.data.repository.ClubRepository
 import com.fitnessclub.app.push.PushTokenRegistrar
@@ -64,6 +65,9 @@ class MainActivity : FragmentActivity() {
 
     @Inject
     lateinit var clubRepository: ClubRepository
+
+    @Inject
+    lateinit var networkMonitor: NetworkMonitor
     
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -106,8 +110,9 @@ class MainActivity : FragmentActivity() {
                         authRepository.hydrateLocalSession()
                         val startedAt = System.currentTimeMillis()
                         var bootstrapFinished = false
+                        var bootstrapOk = false
                         val bootstrapJob = launch {
-                            authRepository.bootstrapSession()
+                            bootstrapOk = authRepository.bootstrapSession()
                             bootstrapFinished = true
                         }
                         while (!shouldRevealApp(true, bootstrapFinished, System.currentTimeMillis() - startedAt)) {
@@ -118,6 +123,16 @@ class MainActivity : FragmentActivity() {
                             showSlowLoadNotice = true
                         }
                         bootstrapJob.join()
+                        if (networkMonitor.online.value && !bootstrapOk) {
+                            bootstrapOk = authRepository.bootstrapSession()
+                        }
+                        var wasOnline = networkMonitor.online.value
+                        networkMonitor.online.collect { online ->
+                            if (online && !wasOnline && !bootstrapOk) {
+                                bootstrapOk = authRepository.bootstrapSession()
+                            }
+                            wasOnline = online
+                        }
                     }
 
                     LaunchedEffect(sessionReady) {

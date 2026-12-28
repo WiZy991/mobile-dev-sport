@@ -560,19 +560,20 @@ class AuthRepository @Inject constructor(
         tokenManager.awaitHydrated()
     }
 
-    suspend fun bootstrapSession() {
+    suspend fun bootstrapSession(): Boolean {
         tokenManager.awaitHydrated()
         val refresh = tokenManager.getRefreshToken()?.trim().orEmpty()
         if (refresh.isNotEmpty()) {
             when (restoreSessionOnce(refresh)) {
-                is ApiResult.Success -> return
-                is ApiResult.Error -> Unit
+                is ApiResult.Success -> return true
+                is ApiResult.Error -> return false
                 is ApiResult.Loading -> Unit
             }
         }
         if (tokenManager.getAccessToken().isNullOrBlank()) {
-            claimEmailWait()
+            return claimEmailWait() is ApiResult.Success
         }
+        return true
     }
 
     fun hasCompletedRegistration(): Flow<Boolean> = authFlowStore.hasCompletedRegistration

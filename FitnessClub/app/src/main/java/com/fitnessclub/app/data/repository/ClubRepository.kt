@@ -6,6 +6,7 @@ import com.fitnessclub.app.data.api.ApiResult
 import com.fitnessclub.app.data.api.ClubInfo
 import com.fitnessclub.app.data.api.FitnessApi
 import com.fitnessclub.app.data.local.TokenManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -28,6 +29,8 @@ class ClubRepository @Inject constructor(
             } else {
                 ApiResult.Error("Ошибка загрузки информации", response.code())
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             ApiResult.Error(e.userMessage("Неизвестная ошибка"))
         }
