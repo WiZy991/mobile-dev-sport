@@ -27,19 +27,10 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 private const val INVALID_CREDENTIALS_MESSAGE = "Неверный логин или пароль"
-
-/** Пауза, если сервер ещё не прислал sent_count: 30 с, 90 с, 2 мин, после пятой — час. */
-internal fun otpResendWaitSeconds(sentCount: Int): Int = when (sentCount) {
-    1 -> 30
-    2 -> 90
-    3, 4 -> 120
-    else -> 3600
-}
 
 @HiltViewModel
 class LoginViewModel @Inject constructor(
@@ -162,15 +153,6 @@ class LoginViewModel @Inject constructor(
     private val _events = MutableSharedFlow<LoginEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<LoginEvent> = _events.asSharedFlow()
 
-    fun onPhoneChange(raw: String) {
-        val national = nationalDigitsFromPhoneField(raw, _uiState.value.phoneNationalDigits)
-        _uiState.value = _uiState.value.copy(
-            phoneNationalDigits = national,
-            phoneError = null,
-            otpSendCount = if (national != _uiState.value.phoneNationalDigits) 0 else _uiState.value.otpSendCount,
-        )
-    }
-
     fun onEmailChange(email: String) {
         _uiState.value = _uiState.value.copy(
             email = email.trim(),
@@ -187,16 +169,6 @@ class LoginViewModel @Inject constructor(
             validationSummary = null,
             loginHintCode = null,
         )
-    }
-
-    /** После ввода номера — показать поля email/пароль (API входа по email). */
-    fun continueFromPhone() {
-        val state = _uiState.value
-        if (state.phoneNationalDigits.length != 10) {
-            _uiState.value = state.copy(phoneError = "Введите номер полностью")
-            return
-        }
-        _uiState.value = state.copy(credentialsStep = true, phoneError = null)
     }
 
     fun login() {
@@ -359,11 +331,7 @@ class LoginViewModel @Inject constructor(
             "email_unknown" -> {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    validationSummary = if (Brand.phoneLoginEnabled) {
-                        "Аккаунт не найден. Войдите по номеру телефона."
-                    } else {
-                        "Аккаунт с таким email не найден. Проверьте email или зарегистрируйтесь."
-                    },
+                    validationSummary = "Аккаунт с таким email не найден. Проверьте email или зарегистрируйтесь.",
                     loginHintCode = "email_unknown",
                     passwordError = null,
                     showValidationAttempted = true,
@@ -500,189 +468,14 @@ class LoginViewModel @Inject constructor(
         }
     }
 
-    fun onOtpCodeChange(code: String) {
-        val digits = code.filter { it.isDigit() }.take(6)
-        _uiState.value = _uiState.value.copy(otpCode = digits, otpError = null)
-        if (digits.length == 6) {
-            verifyOtp()
-        }
-    }
-
-    fun requestOtp() {
-        val phone = phoneForApi(_uiState.value.phoneNationalDigits)
-        if (phone.isEmpty()) {
-            _uiState.value = _uiState.value.copy(phoneError = "Введите полный номер телефона")
-            return
-        }
-        sendOtp(smartCaptchaToken = null)
-    }
-
-    fun dismissSmartCaptcha() {
-        _uiState.value = _uiState.value.copy(showSmartCaptcha = false, isLoading = false)
-    }
-
-    private var captchaTokenSent: String? = null
-
-    fun onSmartCaptchaToken(token: String) {
-        val t = token.trim()
-        if (t.isEmpty() || t == captchaTokenSent) return
-        captchaTokenSent = t
-        _uiState.value = _uiState.value.copy(showSmartCaptcha = false)
-        sendOtp(smartCaptchaToken = t)
-    }
-
-    private fun sendOtp(smartCaptchaToken: String?) {
-        val phone = phoneForApi(_uiState.value.phoneNationalDigits)
-        if (phone.isEmpty()) {
-            _uiState.value = _uiState.value.copy(phoneError = "Введите полный номер телефона")
-            return
-        }
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, error = null, phoneError = null)
-            when (val r = authRepository.requestOtp(phone, "auto", smartCaptchaToken = smartCaptchaToken)) {
-                is ApiResult.Success -> {
-                    if (BuildConfig.DEBUG && !r.data.devCode.isNullOrBlank()) {
-                        android.util.Log.d("LoginOtp", "dev_code=${r.data.devCode}")
-                    }
-                    val sent = r.data.sentCount.takeIf { it > 0 } ?: (_uiState.value.otpSendCount + 1)
-                    val waitSec = if (r.data.sentCount > 0) {
-                        r.data.resendAfterSec.coerceAtLeast(1)
-                    } else {
-                        otpResendWaitSeconds(sent)
-                    }
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        otpStep = LoginOtpStep.CODE,
-                        otpChannel = r.data.channel ?: "auto",
-                        otpInstruction = r.data.instruction,
-                        otpDeeplink = r.data.deeplink,
-                        otpDevCode = null,
-                        otpSendCount = sent,
-                        resendSecondsLeft = waitSec,
-                        otpCode = "",
-                        error = null,
-                    )
-                    tickResend()
-                }
-                is ApiResult.Error -> {
-                    val needCaptcha = r.authCode == "smart_captcha_required" ||
-                        r.authCode == "smart_captcha_failed"
-                    if (needCaptcha) captchaTokenSent = null
-                    val locked = r.authCode == "otp_rate_limited"
-                    val tooSoon = r.authCode == "otp_too_soon"
-                    val wait = r.retryAfterSec?.takeIf { it > 0 }
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        error = if (needCaptcha || locked || (tooSoon && wait != null)) null else r.message,
-                        showSmartCaptcha = needCaptcha && Brand.smartCaptchaEnabled,
-                        otpStep = if (locked || tooSoon) LoginOtpStep.CODE else _uiState.value.otpStep,
-                        otpSendCount = if (locked) maxOf(_uiState.value.otpSendCount, 5) else _uiState.value.otpSendCount,
-                        resendSecondsLeft = if ((locked || tooSoon) && wait != null) wait else _uiState.value.resendSecondsLeft,
-                    )
-                    if ((locked || tooSoon) && wait != null) tickResend()
-                }
-                is ApiResult.Loading -> Unit
-            }
-        }
-    }
-
-    fun verifyOtp() {
-        val state = _uiState.value
-        val phone = phoneForApi(state.phoneNationalDigits)
-        if (state.otpCode.length != 6) return
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, otpError = null)
-            when (val r = authRepository.verifyOtp(phone, state.otpCode)) {
-                is ApiResult.Success -> {
-                    val body = r.data
-                    if (body.registrationRequired && !body.otpTicket.isNullOrBlank()) {
-                        authFlowStore.saveOtpRegistration(body.otpTicket, body.phone ?: phone)
-                        _uiState.value = _uiState.value.copy(isLoading = false)
-                        _events.emit(LoginEvent.NeedPhoneRegistration)
-                    } else if (body.user != null) {
-                        _uiState.value = _uiState.value.copy(isLoading = false)
-                        _events.emit(LoginEvent.Success(body.user))
-                    } else {
-                        _uiState.value = _uiState.value.copy(isLoading = false, otpError = "Не удалось войти")
-                    }
-                }
-                is ApiResult.Error -> {
-                    if (r.authCode == "email_verification_required") {
-                        _uiState.value = _uiState.value.copy(isLoading = false, error = r.message, otpError = r.message)
-                        startEmailWaitPolling()
-                    } else {
-                        _uiState.value = _uiState.value.copy(
-                            isLoading = false,
-                            otpError = r.message,
-                            otpCode = "",
-                            otpShakeNonce = state.otpShakeNonce + 1,
-                        )
-                    }
-                }
-                is ApiResult.Loading -> Unit
-            }
-        }
-    }
-
-    fun toggleEmailLogin() {
-        _uiState.update { it.copy(showEmailLogin = !it.showEmailLogin) }
-    }
-
-    fun backToPhoneStep() {
-        _uiState.value = _uiState.value.copy(
-            otpStep = LoginOtpStep.PHONE,
-            otpCode = "",
-            otpError = null,
-            otpInstruction = null,
-            otpDeeplink = null,
-        )
-    }
-
-    fun openOtherLoginMethods() {
-        _uiState.value = _uiState.value.copy(
-            otpStep = LoginOtpStep.PHONE,
-            showEmailLogin = true,
-            otpCode = "",
-            otpError = null,
-            error = null,
-        )
-    }
-
-    private var resendJob: Job? = null
-
-    private fun tickResend() {
-        resendJob?.cancel()
-        resendJob = viewModelScope.launch {
-            while (_uiState.value.resendSecondsLeft > 0) {
-                delay(1000)
-                _uiState.update { it.copy(resendSecondsLeft = (it.resendSecondsLeft - 1).coerceAtLeast(0)) }
-            }
-        }
-    }
-
     fun clearError() {
         _uiState.value = _uiState.value.copy(error = null)
     }
 }
 
 data class LoginUiState(
-    val phoneNationalDigits: String = "",
-    val phoneError: String? = null,
-    val credentialsStep: Boolean = false,
-    val otpStep: LoginOtpStep = LoginOtpStep.PHONE,
-    val otpChannel: String = "auto",
-    val otpCode: String = "",
-    val otpError: String? = null,
-    val otpShakeNonce: Int = 0,
     val supportEmail: String? = null,
     val supportPhone: String? = null,
-    val otpInstruction: String? = null,
-    val otpDeeplink: String? = null,
-    val otpDevCode: String? = null,
-    val otpSendCount: Int = 0,
-    val resendSecondsLeft: Int = 0,
-    val showSmartCaptcha: Boolean = false,
-    val showEmailLogin: Boolean = !Brand.phoneLoginEnabled,
     val email: String = "",
     val password: String = "",
     val emailError: String? = null,
@@ -705,7 +498,4 @@ sealed class LoginEvent {
         val offerSavePassword: Boolean = false,
     ) : LoginEvent()
     data class OpenExternalUrl(val url: String) : LoginEvent()
-    data object NeedPhoneRegistration : LoginEvent()
 }
-
-enum class LoginOtpStep { PHONE, CODE }

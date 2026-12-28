@@ -202,6 +202,10 @@ fun MainScreen(
                     },
                     onNavigateToTrainingDiary = { navController.navigate(Screen.TrainingDiary.route) },
                     onNavigateToProfile = { navController.navigate(Screen.Profile.route) },
+                    onNavigateToContractData = { navController.navigate(Screen.ContractData.createRoute(false)) },
+                    onNavigateToDocuments = { navController.navigate(Screen.Documents.route) },
+                    onNavigateToHelp = { navController.navigate(Screen.Help.route) },
+                    onNavigateToHallVisits = { navController.navigate(Screen.HallVisits.route) },
                 )
             }
             // TODO(restore): вкладка расписания (был index 1)

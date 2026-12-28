@@ -36,8 +36,8 @@ android {
         applicationId = "ru.worldcashfit.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 52
-        versionName = "1.4.2"
+        versionCode = 53
+        versionName = "1.4.3"
 
         multiDexEnabled = true
         multiDexKeepProguard = file("multidex-config.pro")
@@ -73,7 +73,7 @@ android {
             // Пусто = DEFAULT_ORGANIZATION_SLUG на сервере (организация Доброзал).
             buildConfigField("String", "ORGANIZATION_SLUG", "\"\"")
             buildConfigField("String", "CLUB_SITE_URL", "\"https://dobrozal.ru\"")
-            buildConfigField("boolean", "PHONE_LOGIN_ENABLED", "true")
+            buildConfigField("boolean", "PHONE_LOGIN_ENABLED", "false")
             buildConfigField("boolean", "SBER_LOGIN_ENABLED", "true")
             buildConfigField("boolean", "ONLINE_PAYMENT_ENABLED", "true")
             buildConfigField("String", "PAYMENT_PROVIDER", "\"alfa\"")

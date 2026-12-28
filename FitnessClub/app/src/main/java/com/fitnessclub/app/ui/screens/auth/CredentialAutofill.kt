@@ -63,6 +63,7 @@ fun CredentialNativeField(
     imeAction: ImeAction = ImeAction.Done,
     onImeAction: () -> Unit = {},
     readOnly: Boolean = false,
+    onFocusLost: () -> Unit = {},
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val density = LocalDensity.current
@@ -71,6 +72,7 @@ fun CredentialNativeField(
     val callback = remember { CredentialChangeCallback() }
     callback.onValueChange = onValueChange
     callback.onImeAction = onImeAction
+    callback.onFocusLost = onFocusLost
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -84,6 +86,7 @@ fun CredentialNativeField(
             factory = { context ->
                 EditText(context).apply {
                     background = null
+                    setBackgroundColor(AndroidColor.TRANSPARENT)
                     setPadding(0, 0, 0, 0)
                     importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
                     setAutofillHints(*kind.androidAutofillHints())
@@ -104,6 +107,9 @@ fun CredentialNativeField(
                             callback.onValueChange(s?.toString().orEmpty())
                         }
                     })
+                    setOnFocusChangeListener { _, hasFocus ->
+                        if (!hasFocus) callback.onFocusLost()
+                    }
                     setOnEditorActionListener { _, actionId, _ ->
                         if (actionId == EditorInfo.IME_ACTION_DONE ||
                             actionId == EditorInfo.IME_ACTION_NEXT ||
@@ -149,6 +155,7 @@ private class CredentialChangeCallback {
     var suppress: Boolean = false
     var onValueChange: (String) -> Unit = {}
     var onImeAction: () -> Unit = {}
+    var onFocusLost: () -> Unit = {}
 }
 
 private data class CredentialFieldColors(

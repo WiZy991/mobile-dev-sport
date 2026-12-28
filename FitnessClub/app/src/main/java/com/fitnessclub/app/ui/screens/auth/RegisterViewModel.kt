@@ -123,8 +123,7 @@ data class RegisterUiState(
             else -> "Заполните паспорт"
         }
 
-    fun fieldError(message: String?): String? =
-        if (showValidationErrors || submitAttempted) message else null
+    fun fieldError(message: String?): String? = message
 
     val firstBlockingError: String?
         get() = listOfNotNull(
@@ -182,7 +181,7 @@ class RegisterViewModel @Inject constructor(
 
     /** Обновление полей формы: сбрасывает краткое сообщение над кнопкой при исправлении. */
     private inline fun updateForm(crossinline block: (RegisterUiState) -> RegisterUiState) {
-        _uiState.update { block(it).copy(validationSummary = null) }
+        _uiState.update { block(it).copy(validationSummary = null, error = null) }
         viewModelScope.launch { persistDraft() }
     }
 
@@ -198,15 +197,13 @@ class RegisterViewModel @Inject constructor(
                 }
                 startEmailWaitPolling()
             }
-            val ticket = authFlowStore.peekOtpTicket()
-            val phone = authFlowStore.peekOtpPhone().orEmpty()
+            authFlowStore.clearOtpRegistration()
             restoreDraft()
             _uiState.update {
                 it.copy(
-                    phoneRegistration = !ticket.isNullOrBlank(),
-                    otpTicket = ticket.orEmpty(),
-                    otpPhone = phone,
-                    phoneNationalDigits = normalizeRussianNationalDigits(phone).ifBlank { it.phoneNationalDigits },
+                    phoneRegistration = false,
+                    otpTicket = "",
+                    otpPhone = "",
                 )
             }
         }
@@ -344,6 +341,22 @@ class RegisterViewModel @Inject constructor(
         updateForm { it.copy(confirmPassword = v, confirmPasswordError = null) }
     }
 
+    fun onFieldBlur(field: String) {
+        val errors = validateStep(_uiState.value.formStep)
+        updateForm { state ->
+            when (field) {
+                "lastName" -> state.copy(lastNameError = errors.lastNameError)
+                "firstName" -> state.copy(firstNameError = errors.firstNameError)
+                "birthDate" -> state.copy(birthDateError = errors.birthDateError)
+                "phone" -> state.copy(phoneError = errors.phoneError)
+                "email" -> state.copy(emailError = errors.emailError)
+                "password" -> state.copy(passwordError = errors.passwordError)
+                "confirmPassword" -> state.copy(confirmPasswordError = errors.confirmPasswordError)
+                else -> state
+            }
+        }
+    }
+
     fun onReferralSourceSelected(key: String) {
         updateForm { it.copy(referralSource = key, referralError = null) }
     }
@@ -445,6 +458,7 @@ class RegisterViewModel @Inject constructor(
                 formStep = prev,
                 validationSummary = null,
                 showValidationErrors = false,
+                error = null,
             )
         }
     }

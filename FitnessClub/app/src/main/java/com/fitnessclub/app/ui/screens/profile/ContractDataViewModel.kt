@@ -3,6 +3,7 @@ package com.fitnessclub.app.ui.screens.profile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fitnessclub.app.data.api.ApiResult
+import com.fitnessclub.app.data.api.NO_CONNECTION_MESSAGE
 import com.fitnessclub.app.data.model.User
 import com.fitnessclub.app.data.repository.AuthRepository
 import com.fitnessclub.app.data.repository.ClubRepository
@@ -33,6 +34,7 @@ data class ContractDataUiState(
     val address: String = "",
     val fieldErrors: Map<String, String> = emptyMap(),
     val error: String? = null,
+    val loadError: String? = null,
     val supportPhone: String? = null,
     val supportEmail: String? = null,
 )
@@ -52,10 +54,7 @@ class ContractDataViewModel @Inject constructor(
         DateTimeFormatter.ofPattern("dd.MM.uuuu").withResolverStyle(ResolverStyle.STRICT)
 
     init {
-        viewModelScope.launch {
-            val user = authRepository.refreshCurrentUser()
-            if (user != null) applyUser(user) else _uiState.update { it.copy(isLoading = false) }
-        }
+        load()
         viewModelScope.launch {
             when (val club = clubRepository.getClubInfo()) {
                 is ApiResult.Success -> _uiState.update {
@@ -65,6 +64,22 @@ class ContractDataViewModel @Inject constructor(
                     )
                 }
                 else -> Unit
+            }
+        }
+    }
+
+    fun load() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, loadError = null) }
+            when (val result = authRepository.refreshCurrentUserResult()) {
+                is ApiResult.Success -> applyUser(result.data)
+                is ApiResult.Error -> _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        loadError = result.message.ifBlank { NO_CONNECTION_MESSAGE },
+                    )
+                }
+                is ApiResult.Loading -> Unit
             }
         }
     }
@@ -87,6 +102,16 @@ class ContractDataViewModel @Inject constructor(
     }
     fun onAddress(value: String) = edit {
         it.copy(address = value, fieldErrors = it.fieldErrors - F_ADDRESS)
+    }
+
+    fun onFieldBlur(field: String) {
+        if (_uiState.value.readOnly || _uiState.value.loadError != null) return
+        val message = validate(_uiState.value)[field]
+        _uiState.update {
+            it.copy(
+                fieldErrors = if (message != null) it.fieldErrors + (field to message) else it.fieldErrors - field,
+            )
+        }
     }
 
     fun validateBeforeSave(): Boolean {
@@ -152,6 +177,7 @@ class ContractDataViewModel @Inject constructor(
                 address = user.registrationAddress.orEmpty(),
                 fieldErrors = emptyMap(),
                 error = null,
+                loadError = null,
             )
         }
     }

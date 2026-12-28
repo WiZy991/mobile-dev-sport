@@ -25,7 +25,7 @@ class Promotion implements TenantAware
     #[ORM\Column(type: 'string', length: 50)]
     private string $buttonText = 'Подробнее';
 
-    /** shop | subscriptions | none */
+    /** shop | subscriptions | url | none | schedule | trainers | club | profile | notifications | personal | diary | contract | documents | help | visits */
     #[ORM\Column(type: 'string', length: 20)]
     private string $actionType = 'shop';
 

@@ -30,7 +30,7 @@ class AuthController extends AbstractController
         private readonly \App\Service\Auth\PhoneOtpService $phoneOtp,
     ) {}
 
-    private const CONTACT_TAKEN_MESSAGE = 'Такой телефон или email уже используются. Пожалуйста, используйте «Вход». Если не помните пароль — войдите с помощью SMS или восстановите пароль.';
+    private const CONTACT_TAKEN_MESSAGE = 'Такой телефон или email уже используются. Пожалуйста, используйте «Вход». Если не помните пароль — восстановите его.';
 
     #[Route('/login', name: 'api_auth_login', methods: ['POST'])]
     public function login(Request $request): JsonResponse
@@ -127,7 +127,7 @@ class AuthController extends AbstractController
 
         if ($this->userPasswordNotSet($user)) {
             return [
-                'message' => 'Аккаунт с этим email уже есть. Войдите с помощью SMS или восстановите пароль.',
+                'message' => 'Аккаунт с этим email уже есть. Восстановите пароль или войдите другим способом.',
                 'code' => 'password_not_set',
             ];
         }

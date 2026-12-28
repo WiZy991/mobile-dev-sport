@@ -94,6 +94,7 @@ class AdminController extends AbstractController
         private readonly PromoBroadcastNotifier $promoBroadcastNotifier,
         private readonly StaffClubRentalService $staffClubRental,
         private readonly UserPasswordHasherInterface $passwordHasher,
+        private readonly \App\Service\Payment\SingleVisitPurchasePolicy $singleVisitPurchasePolicy,
     ) {}
 
     private function buildMenu(): array
@@ -2633,6 +2634,13 @@ class AdminController extends AbstractController
             return $this->redirectToRoute('admin_client_show', ['id' => $user->getId()]);
         }
 
+        $singleVisitDenial = $this->singleVisitPurchasePolicy->denialReason($user, $plan);
+        if ($singleVisitDenial !== null) {
+            $this->addFlash('danger', $singleVisitDenial);
+
+            return $this->redirectToRoute('admin_client_show', ['id' => $user->getId()]);
+        }
+
         $startDateRaw = $request->request->get('start_date');
         $startDate = $startDateRaw
             ? new \DateTimeImmutable($startDateRaw)
@@ -3212,8 +3220,8 @@ class AdminController extends AbstractController
         $promotion
             ->setTitle(trim((string) $request->request->get('title', $promotion->getTitle())))
             ->setSubtitle(($request->request->get('subtitle') !== null && trim((string) $request->request->get('subtitle')) !== '') ? trim((string) $request->request->get('subtitle')) : null)
-            ->setButtonText(trim((string) $request->request->get('button_text', 'Подробнее')) ?: 'Подробнее')
-            ->setActionType((string) $request->request->get('action_type', 'shop'))
+            ->setButtonText($this->promotionButtonText($request))
+            ->setActionType($this->normalizePromotionAction((string) $request->request->get('action_type', 'shop')))
             ->setActionValue(($request->request->get('action_value') !== null && trim((string) $request->request->get('action_value')) !== '') ? trim((string) $request->request->get('action_value')) : null)
             ->setButtonsJson($this->promotionButtonsJson($request))
             ->setBgFrom($this->normalizeHexColor((string) $request->request->get('bg_from', $promotion->getBgFrom())))
@@ -3227,6 +3235,27 @@ class AdminController extends AbstractController
         $this->addFlash('success', 'Акция обновлена.');
 
         return $this->redirectToRoute('admin_section', ['section' => 'promotions']);
+    }
+
+    private function normalizePromotionAction(string $raw): string
+    {
+        $allowed = [
+            'shop', 'subscriptions', 'url', 'none', 'schedule', 'trainers', 'club',
+            'profile', 'notifications', 'personal', 'diary', 'contract', 'documents',
+            'help', 'visits',
+        ];
+
+        return in_array($raw, $allowed, true) ? $raw : 'shop';
+    }
+
+    private function promotionButtonText(Request $request): string
+    {
+        if ($request->request->get('hide_button') === '1') {
+            return '';
+        }
+        $text = trim((string) $request->request->get('button_text', ''));
+
+        return $text !== '' ? $text : 'Подробнее';
     }
 
     /** Строки «Текст | https://...» → JSON кнопок акции. */
@@ -4859,8 +4888,8 @@ class AdminController extends AbstractController
                     $promotion = (new Promotion())
                         ->setTitle($title)
                         ->setSubtitle(($request->request->get('subtitle') !== null && trim((string) $request->request->get('subtitle')) !== '') ? trim((string) $request->request->get('subtitle')) : null)
-                        ->setButtonText(trim((string) $request->request->get('button_text', 'Подробнее')) ?: 'Подробнее')
-                        ->setActionType((string) $request->request->get('action_type', 'shop'))
+                        ->setButtonText($this->promotionButtonText($request))
+                        ->setActionType($this->normalizePromotionAction((string) $request->request->get('action_type', 'shop')))
                         ->setActionValue(($request->request->get('action_value') !== null && trim((string) $request->request->get('action_value')) !== '') ? trim((string) $request->request->get('action_value')) : null)
                         ->setButtonsJson($this->promotionButtonsJson($request))
                         ->setBgFrom($this->normalizeHexColor((string) $request->request->get('bg_from', '#F97316')))

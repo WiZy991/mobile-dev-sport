@@ -20,6 +20,10 @@
             <div class="col-md-2">
                 <label class="form-label small">Кнопка</label>
                 <input type="text" name="button_text" class="form-control form-control-sm" value="Подробнее">
+                <div class="form-check mt-1">
+                    <input class="form-check-input" type="checkbox" id="hide_button_new" name="hide_button" value="1">
+                    <label class="form-check-label small" for="hide_button_new">Без кнопки</label>
+                </div>
             </div>
             <div class="col-md-2">
                 <label class="form-label small">Порядок</label>
@@ -29,10 +33,21 @@
             <div class="col-md-3">
                 <label class="form-label small">Действие основной кнопки</label>
                 <select name="action_type" class="form-select form-select-sm">
-                    <option value="shop">Открыть «Приобрести»</option>
-                    <option value="subscriptions">Открыть тарифы абонементов</option>
+                    <option value="shop" selected>Приобрести</option>
+                    <option value="none">Без перехода</option>
+                    <option value="subscriptions">Тарифы абонементов</option>
+                    <option value="schedule">Расписание</option>
+                    <option value="trainers">Тренеры</option>
+                    <option value="club">О клубе</option>
+                    <option value="profile">Профиль</option>
+                    <option value="notifications">Уведомления</option>
+                    <option value="personal">Персональные тренировки</option>
+                    <option value="diary">Дневник тренировок</option>
+                    <option value="contract">Данные для договора</option>
+                    <option value="documents">Документы</option>
+                    <option value="visits">Посещения</option>
+                    <option value="help">Помощь</option>
                     <option value="url">Открыть ссылку</option>
-                    <option value="none">Без действия</option>
                 </select>
             </div>
             <div class="col-md-5">
@@ -86,7 +101,11 @@
                                 {% endif %}
                                 <div class="fw-bold">{{ p.title }}</div>
                                 <div class="small text-light">{{ p.subtitle ?: '—' }}</div>
-                                <span class="badge bg-light text-dark mt-1">{{ p.buttonText }}</span>
+                                {% if p.buttonText %}
+                                    <span class="badge bg-light text-dark mt-1">{{ p.buttonText }}</span>
+                                {% else %}
+                                    <span class="badge bg-secondary mt-1">Без кнопки</span>
+                                {% endif %}
                             </div>
                         </td>
                         <td>
@@ -111,10 +130,21 @@
                                 </div>
                                 <div class="col-4">
                                     <select name="action_type" class="form-select form-select-sm">
+                                        <option value="none" {{ p.actionType == 'none' ? 'selected' : '' }}>Без перехода</option>
                                         <option value="shop" {{ p.actionType == 'shop' ? 'selected' : '' }}>Приобрести</option>
                                         <option value="subscriptions" {{ p.actionType == 'subscriptions' ? 'selected' : '' }}>Тарифы</option>
+                                        <option value="schedule" {{ p.actionType == 'schedule' ? 'selected' : '' }}>Расписание</option>
+                                        <option value="trainers" {{ p.actionType == 'trainers' ? 'selected' : '' }}>Тренеры</option>
+                                        <option value="club" {{ p.actionType == 'club' ? 'selected' : '' }}>О клубе</option>
+                                        <option value="profile" {{ p.actionType == 'profile' ? 'selected' : '' }}>Профиль</option>
+                                        <option value="notifications" {{ p.actionType == 'notifications' ? 'selected' : '' }}>Уведомления</option>
+                                        <option value="personal" {{ p.actionType == 'personal' ? 'selected' : '' }}>Персональные</option>
+                                        <option value="diary" {{ p.actionType == 'diary' ? 'selected' : '' }}>Дневник</option>
+                                        <option value="contract" {{ p.actionType == 'contract' ? 'selected' : '' }}>Договор</option>
+                                        <option value="documents" {{ p.actionType == 'documents' ? 'selected' : '' }}>Документы</option>
+                                        <option value="visits" {{ p.actionType == 'visits' ? 'selected' : '' }}>Посещения</option>
+                                        <option value="help" {{ p.actionType == 'help' ? 'selected' : '' }}>Помощь</option>
                                         <option value="url" {{ p.actionType == 'url' ? 'selected' : '' }}>Ссылка</option>
-                                        <option value="none" {{ p.actionType == 'none' ? 'selected' : '' }}>Без действия</option>
                                     </select>
                                 </div>
                                 <div class="col-8">
@@ -122,6 +152,10 @@
                                 </div>
                                 <div class="col-4">
                                     <input type="text" name="button_text" class="form-control form-control-sm" value="{{ p.buttonText }}">
+                                    <div class="form-check mt-1">
+                                        <input class="form-check-input" type="checkbox" name="hide_button" value="1" {{ p.buttonText is empty ? 'checked' : '' }}>
+                                        <label class="form-check-label small">Без кнопки</label>
+                                    </div>
                                 </div>
                                 <div class="col-12">
                                     <input type="url" name="action_value" class="form-control form-control-sm" value="{{ p.actionValue }}" placeholder="Ссылка основной кнопки">

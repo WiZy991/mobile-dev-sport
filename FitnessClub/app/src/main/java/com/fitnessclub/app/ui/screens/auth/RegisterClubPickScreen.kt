@@ -127,7 +127,7 @@ fun RegisterClubPickScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .verticalScroll(scroll)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 20.dp, vertical = 8.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
                 IconButton(onClick = onBack) {
@@ -138,12 +138,10 @@ fun RegisterClubPickScreen(
                     )
                 }
             }
-            BrandHeader(
-                brandName = Brand.name,
-                subtitle = "Выберите зал",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
+            RegisterFlowHeader(
+                step = registerClubStep(phoneRegistration),
+                title = "Выберите зал",
+                total = registerFlowSteps(phoneRegistration),
             )
             Text(
                 text = "Клуб привяжется к вашему аккаунту",
@@ -319,20 +317,13 @@ fun RegisterClubPickScreen(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 )
             }
-            Button(
+            RegisterPrimaryButton(
+                text = if (phoneRegistration) "Зарегистрироваться" else "Далее",
                 onClick = onContinueToRegister,
-                enabled = selectedClubId != null && !isSubmitting,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                shape = RoundedCornerShape(14.dp),
-            ) {
-                if (isSubmitting) {
-                    CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp)
-                } else {
-                    Text(if (phoneRegistration) "Зарегистрироваться" else "Продолжить регистрацию")
-                }
-            }
+                enabled = selectedClubId != null,
+                loading = isSubmitting,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
             Spacer(Modifier.height(28.dp))
         }
     }

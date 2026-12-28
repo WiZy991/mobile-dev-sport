@@ -26,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -67,6 +66,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -91,7 +91,6 @@ import com.fitnessclub.app.R
 import com.fitnessclub.app.data.api.ClubItem
 import com.fitnessclub.app.data.config.Brand
 import com.fitnessclub.app.data.config.LegalPdfAsset
-import com.fitnessclub.app.ui.components.BrandHeader
 import com.fitnessclub.app.ui.components.LoadErrorState
 import com.fitnessclub.app.ui.screens.profile.DateDotsVisualTransformation
 import com.fitnessclub.app.ui.theme.Primary
@@ -106,6 +105,7 @@ fun RegisterScreen(
     onRegisterSuccess: () -> Unit,
     onChangeClub: () -> Unit,
     onNeedClubPick: () -> Unit = onChangeClub,
+    onBack: () -> Unit = onChangeClub,
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
@@ -166,6 +166,14 @@ fun RegisterScreen(
         }
     }
 
+    androidx.activity.compose.BackHandler {
+        if (uiState.formStep == RegisterFormStep.ACCOUNT) {
+            viewModel.goToPreviousFormStep()
+        } else {
+            onBack()
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -192,7 +200,7 @@ fun RegisterScreen(
                 IconButton(
                     onClick = {
                         if (uiState.formStep == RegisterFormStep.PERSONAL) {
-                            onNavigateToLogin()
+                            onBack()
                         } else {
                             viewModel.goToPreviousFormStep()
                         }
@@ -205,23 +213,14 @@ fun RegisterScreen(
                     )
                 }
             }
-            RegisterStepIndicator(current = uiState.formStep)
-            BrandHeader(
-                brandName = Brand.name,
-                subtitle = uiState.formStep.title,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
-            )
-            Text(
-                uiState.formStep.title.uppercase(),
-                style = MaterialTheme.typography.titleMedium,
-                color = Color.White.copy(0.85f),
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                textAlign = TextAlign.Center
+            RegisterFlowHeader(
+                step = if (uiState.formStep == RegisterFormStep.PERSONAL) {
+                    registerPersonalStep()
+                } else {
+                    registerAccountStep()
+                },
+                title = uiState.formStep.title,
+                total = registerFlowSteps(uiState.phoneRegistration == true),
             )
 
             if (uiState.phoneRegistration != true) {
@@ -284,36 +283,15 @@ fun RegisterScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             val isLastStep = uiState.formStep == RegisterFormStep.ACCOUNT
-            Button(
+            RegisterPrimaryButton(
+                text = if (isLastStep) "Зарегистрироваться" else "Далее",
                 onClick = {
                     focusManager.clearFocus()
                     viewModel.onPrimaryFormAction()
                 },
-                enabled = !uiState.isLoading && !uiState.awaitingEmailVerification,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                shape = RoundedCornerShape(28.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (uiState.validationSummary != null) {
-                        Color.White.copy(0.35f)
-                    } else {
-                        Color.White.copy(0.92f)
-                    },
-                    contentColor = Primary,
-                    disabledContainerColor = Color.White.copy(0.12f),
-                    disabledContentColor = Color.White.copy(0.7f),
-                )
-            ) {
-                if (uiState.isLoading) {
-                    CircularProgressIndicator(Modifier.size(24.dp), color = Primary)
-                } else {
-                    Text(
-                        if (isLastStep) "ЗАРЕГИСТРИРОВАТЬСЯ" else "ДАЛЕЕ",
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
+                enabled = !uiState.awaitingEmailVerification,
+                loading = uiState.isLoading,
+            )
 
             if (uiState.awaitingEmailVerification) {
                 Text(
@@ -423,6 +401,7 @@ private fun RegisterPersonalStep(
     OrangeOutlineField(
         value = uiState.lastName,
         onValueChange = viewModel::onLastNameChange,
+        onBlur = { viewModel.onFieldBlur("lastName") },
         label = "Фамилия *",
         error = uiState.fieldError(uiState.lastNameError),
         imeAction = ImeAction.Next,
@@ -431,6 +410,7 @@ private fun RegisterPersonalStep(
     OrangeOutlineField(
         value = uiState.firstName,
         onValueChange = viewModel::onFirstNameChange,
+        onBlur = { viewModel.onFieldBlur("firstName") },
         label = "Имя *",
         error = uiState.fieldError(uiState.firstNameError),
         imeAction = ImeAction.Next,
@@ -452,7 +432,10 @@ private fun RegisterPersonalStep(
             textStyle = orangeRegisterInputTextStyle(),
             label = { Text("Дата рождения *", color = Color.White.copy(0.78f)) },
             placeholder = { Text("дд.мм.гггг", color = Color.White.copy(0.45f)) },
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .validateOnBlur { viewModel.onFieldBlur("birthDate") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
             keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
             singleLine = true,
@@ -468,34 +451,35 @@ private fun RegisterPersonalStep(
     }
 
     if (uiState.phoneRegistration != true) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextField(
-                value = russianPhoneFieldValue(uiState.phoneNationalDigits),
-                onValueChange = { viewModel.onPhoneChange(it.text) },
-                textStyle = orangeRegisterInputTextStyle(),
-                label = { Text("Номер телефона *", color = Color.White.copy(0.78f)) },
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next),
-                keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
-                singleLine = true,
-                colors = orangeFieldColors(),
-                isError = uiState.fieldError(uiState.phoneError) != null,
-                supportingText = uiState.fieldError(uiState.phoneError)
-                    ?.let { { Text(it, color = Color(0xFFFFE0B2)) } },
-                placeholder = { Text("+7 (999) 123-45-67", color = Color.White.copy(0.45f)) },
-            )
-            Icon(Icons.Default.Keyboard, contentDescription = null, tint = Color.White.copy(0.7f))
-        }
+        TextField(
+            value = russianPhoneFieldValue(uiState.phoneNationalDigits),
+            onValueChange = { viewModel.onPhoneChange(it.text) },
+            textStyle = orangeRegisterInputTextStyle(),
+            label = { Text("Номер телефона *", color = Color.White.copy(0.78f)) },
+            modifier = Modifier.fillMaxWidth().validateOnBlur { viewModel.onFieldBlur("phone") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next),
+            keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
+            singleLine = true,
+            colors = orangeFieldColors(),
+            isError = uiState.fieldError(uiState.phoneError) != null,
+            supportingText = uiState.fieldError(uiState.phoneError)
+                ?.let { { Text(it, color = Color(0xFFFFE0B2)) } },
+            placeholder = { Text("+7 (999) 123-45-67", color = Color.White.copy(0.45f)) },
+        )
 
-        OrangeOutlineField(
+        TextField(
             value = uiState.email,
             onValueChange = viewModel::onEmailChange,
-            label = "E-mail *",
-            error = uiState.fieldError(uiState.emailError),
-            keyboardType = KeyboardType.Email,
-            credential = CredentialKind.NewUsername,
-            imeAction = ImeAction.Done,
-            onDone = { focusManager.clearFocus() },
+            textStyle = orangeRegisterInputTextStyle(),
+            label = { Text("E-mail *", color = Color.White.copy(0.78f)) },
+            modifier = Modifier.fillMaxWidth().validateOnBlur { viewModel.onFieldBlur("email") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+            singleLine = true,
+            colors = orangeFieldColors(),
+            isError = uiState.fieldError(uiState.emailError) != null,
+            supportingText = uiState.fieldError(uiState.emailError)
+                ?.let { { Text(it, color = Color(0xFFFFE0B2)) } },
         )
     }
 
@@ -576,18 +560,14 @@ private fun RegisterAccountStep(
         style = MaterialTheme.typography.bodyMedium,
         modifier = Modifier.padding(bottom = 12.dp),
     )
-    OrangeOutlineField(
+    RegisterReadOnlyValue(
+        label = "E-mail",
         value = uiState.email,
-        onValueChange = {},
-        label = "E-mail *",
-        error = null,
-        keyboardType = KeyboardType.Email,
-        credential = CredentialKind.NewUsername,
-        readOnly = true,
     )
     OrangeOutlineField(
         value = uiState.password,
         onValueChange = viewModel::onPasswordChange,
+        onBlur = { viewModel.onFieldBlur("password") },
         label = "Пароль *",
         error = uiState.fieldError(uiState.passwordError),
         keyboardType = KeyboardType.Password,
@@ -609,6 +589,7 @@ private fun RegisterAccountStep(
     OrangeOutlineField(
         value = uiState.confirmPassword,
         onValueChange = viewModel::onConfirmPasswordChange,
+        onBlur = { viewModel.onFieldBlur("confirmPassword") },
         label = "Подтвердите пароль *",
         error = uiState.fieldError(uiState.confirmPasswordError),
         keyboardType = KeyboardType.Password,
@@ -773,9 +754,19 @@ private fun PassportCard(
 }
 
 @Composable
+private fun Modifier.validateOnBlur(onBlur: () -> Unit): Modifier {
+    var hadFocus by remember { mutableStateOf(false) }
+    return onFocusChanged { state ->
+        if (hadFocus && !state.isFocused) onBlur()
+        hadFocus = state.isFocused
+    }
+}
+
+@Composable
 private fun OrangeOutlineField(
     value: String,
     onValueChange: (String) -> Unit,
+    onBlur: () -> Unit = {},
     label: String,
     error: String?,
     keyboardType: KeyboardType = KeyboardType.Text,
@@ -789,7 +780,7 @@ private fun OrangeOutlineField(
     readOnly: Boolean = false,
 ) {
     if (credential != null) {
-        Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Text(label, color = Color.White.copy(0.78f), style = MaterialTheme.typography.bodySmall)
             CredentialNativeField(
                 value = value,
@@ -802,6 +793,7 @@ private fun OrangeOutlineField(
                 imeAction = imeAction,
                 readOnly = readOnly,
                 onImeAction = { onDone?.invoke() ?: onNext?.invoke() },
+                onFocusLost = onBlur,
                 trailing = trailing,
             )
             Box(
@@ -810,7 +802,14 @@ private fun OrangeOutlineField(
                     .height(1.dp)
                     .background(if (error != null) Color(0xFFFFE0B2) else Color.White.copy(0.55f)),
             )
-            error?.let { Text(it, color = Color(0xFFFFE0B2), style = MaterialTheme.typography.bodySmall) }
+            error?.let {
+                Text(
+                    it,
+                    color = Color(0xFFFFE0B2),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
+                )
+            }
         }
         return
     }
@@ -819,7 +818,7 @@ private fun OrangeOutlineField(
         onValueChange = onValueChange,
         textStyle = orangeRegisterInputTextStyle(),
         label = { Text(label, color = Color.White.copy(0.78f)) },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().validateOnBlur(onBlur),
         singleLine = true,
         colors = orangeFieldColors(),
         isError = error != null,

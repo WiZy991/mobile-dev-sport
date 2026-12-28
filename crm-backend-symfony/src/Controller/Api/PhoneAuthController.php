@@ -183,7 +183,7 @@ class PhoneAuthController extends AbstractController
         return $this->json([
             'exists' => true,
             'masked_phone' => PhoneNormalizer::mask($existing->getPhone()),
-            'message' => 'Такой телефон или email уже используются. Пожалуйста, используйте «Вход». Если не помните пароль — войдите с помощью SMS или восстановите пароль.',
+            'message' => 'Такой телефон или email уже используются. Пожалуйста, используйте «Вход». Если не помните пароль — восстановите его.',
         ]);
     }
 
@@ -208,7 +208,7 @@ class PhoneAuthController extends AbstractController
         }
         if ($this->findUserByEmail($email) !== null) {
             return $this->json([
-                'error' => 'Такой телефон или email уже используются. Пожалуйста, используйте «Вход». Если не помните пароль — войдите с помощью SMS или восстановите пароль.',
+                'error' => 'Такой телефон или email уже используются. Пожалуйста, используйте «Вход». Если не помните пароль — восстановите его.',
                 'code' => 'email_taken',
             ], 409);
         }
@@ -222,7 +222,7 @@ class PhoneAuthController extends AbstractController
         $phone = $challenge->getPhone();
         if ($this->otp->findUserByPhoneIncludingBlocked($phone) !== null) {
             return $this->json([
-                'error' => 'Такой телефон или email уже используются. Пожалуйста, используйте «Вход». Если не помните пароль — войдите с помощью SMS или восстановите пароль.',
+                'error' => 'Такой телефон или email уже используются. Пожалуйста, используйте «Вход». Если не помните пароль — восстановите его.',
                 'code' => 'phone_taken',
             ], 409);
         }

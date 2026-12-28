@@ -24,6 +24,7 @@ class SubscriptionPaymentInitService
         private readonly bool $fiscalizationEnabled,
         private readonly int $taxType,
         private readonly YooKassaClient $yooKassaClient,
+        private readonly SingleVisitPurchasePolicy $singleVisitPurchasePolicy,
     ) {}
 
     /**
@@ -36,6 +37,18 @@ class SubscriptionPaymentInitService
         string $deepLinkScheme = 'dobrozal',
         mixed $clubIdRaw = null,
     ): array {
+        $singleVisitDenial = $this->singleVisitPurchasePolicy->denialReason($user, $plan);
+        if ($singleVisitDenial !== null) {
+            return [
+                'error' => [
+                    'error' => $singleVisitDenial,
+                    'message' => $singleVisitDenial,
+                    'code' => 'single_visit_not_allowed',
+                ],
+                'status' => 403,
+            ];
+        }
+
         $yooKassa = $this->usesYooKassa($deepLinkScheme);
         if (!$yooKassa) {
             $sberGate = $this->checkSberGate($user);

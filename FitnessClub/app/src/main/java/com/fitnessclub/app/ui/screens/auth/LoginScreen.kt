@@ -1,14 +1,5 @@
 package com.fitnessclub.app.ui.screens.auth
 
-import android.content.Intent
-import android.net.Uri
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -54,7 +44,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -80,96 +69,6 @@ import androidx.compose.material3.SnackbarHostState
 import com.fitnessclub.app.data.config.Brand
 import com.fitnessclub.app.ui.components.BrandHeader
 import com.fitnessclub.app.ui.util.openUrgentSupport
-import kotlin.math.roundToInt
-
-@Composable
-private fun OtpResendBlock(
-    sentCount: Int,
-    secondsLeft: Int,
-    loading: Boolean,
-    supportPhone: String?,
-    supportEmail: String?,
-    onResend: () -> Unit,
-    onOtherMethod: () -> Unit,
-) {
-    val context = LocalContext.current
-    val hourLocked = sentCount >= 5 && secondsLeft > 0
-    val showSmsHint = sentCount in 3..4 || hourLocked
-    val ready = secondsLeft <= 0 && !loading && !hourLocked
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-        if (showSmsHint && !hourLocked) {
-            Text(
-                text = "Пожалуйста, проверьте, что ваше устройство может получать SMS-сообщения",
-                color = LoginSurfaceWhite.copy(0.92f),
-                style = MaterialTheme.typography.bodySmall,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(4.dp))
-        }
-        if (hourLocked) {
-            Text(
-                text = "За час можно отправить не больше пяти SMS. Попробуйте через ${otpWaitLabel(secondsLeft)}.",
-                color = LoginSurfaceWhite,
-                style = MaterialTheme.typography.bodyMedium,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "Войдите другим способом, позвоните в поддержку или подождите.",
-                color = LoginSurfaceWhite.copy(0.9f),
-                style = MaterialTheme.typography.bodySmall,
-                textAlign = TextAlign.Center,
-            )
-        } else if (secondsLeft > 0) {
-            Text(
-                text = "Отправить повторно через ${otpWaitLabel(secondsLeft)}",
-                color = LoginSurfaceWhite.copy(0.85f),
-                style = MaterialTheme.typography.bodyMedium,
-                textAlign = TextAlign.Center,
-            )
-        } else {
-            TextButton(onClick = onResend, enabled = ready) {
-                Text(
-                    if (sentCount <= 1) "Отправить СМС" else "Отправить СМС повторно",
-                    color = LoginSurfaceWhite,
-                    textDecoration = TextDecoration.Underline,
-                )
-            }
-        }
-        if (sentCount >= 3) {
-            TextButton(onClick = onOtherMethod) {
-                Text(
-                    "или попробуйте вход другим методом",
-                    color = LoginSurfaceWhite,
-                    textDecoration = TextDecoration.Underline,
-                )
-            }
-        }
-        if (hourLocked && (!supportPhone.isNullOrBlank() || !supportEmail.isNullOrBlank())) {
-            TextButton(onClick = {
-                openUrgentSupport(context, supportPhone, supportEmail)
-            }) {
-                Text(
-                    "Связаться с поддержкой",
-                    color = LoginSurfaceWhite,
-                    textDecoration = TextDecoration.Underline,
-                )
-            }
-        }
-    }
-}
-
-private fun otpWaitLabel(seconds: Int): String {
-    val s = seconds.coerceAtLeast(0)
-    val sec = s % 60
-    val min = (s / 60) % 60
-    val hour = s / 3600
-    return when {
-        hour > 0 -> "$hour ч ${min.toString().padStart(2, '0')} мин"
-        min > 0 -> "$min мин ${sec.toString().padStart(2, '0')} сек"
-        else -> "$sec сек"
-    }
-}
 
 /** Фон входа в духе макета (терракота). */
 private val LoginBackground = Color(0xFFD35400)
@@ -180,13 +79,11 @@ private val SberButtonGreen = Color(0xFF21A038)
 fun LoginScreen(
     viewModel: LoginViewModel,
     startWithSber: Boolean = false,
-    onNavigateToPhoneRegister: () -> Unit = {},
     onNavigateToRegister: () -> Unit = {},
     onNavigateToForgotPassword: () -> Unit = {},
     onLoginSuccess: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val phoneLogin = Brand.phoneLoginEnabled
     val sberLogin = Brand.sberLoginEnabled
     val context = LocalContext.current
     val activity = context as? FragmentActivity
@@ -195,14 +92,6 @@ fun LoginScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var sberLaunchConsumed by remember { mutableStateOf(false) }
     var sberAuthorizeUrl by remember { mutableStateOf<String?>(null) }
-    val otpShake = remember { Animatable(0f) }
-
-    LaunchedEffect(uiState.otpShakeNonce) {
-        if (uiState.otpShakeNonce == 0) return@LaunchedEffect
-        listOf(-18f, 18f, -12f, 12f, -8f, 8f, 0f).forEach { target ->
-            otpShake.animateTo(target, animationSpec = tween(40))
-        }
-    }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
@@ -214,7 +103,6 @@ fun LoginScreen(
                     }
                     onLoginSuccess()
                 }
-                is LoginEvent.NeedPhoneRegistration -> onNavigateToPhoneRegister()
                 is LoginEvent.OpenExternalUrl -> {
                     // Только внутри этого APK — не Custom Tabs (иначе callback уезжает в Академию).
                     sberAuthorizeUrl = event.url
@@ -273,147 +161,23 @@ fun LoginScreen(
             )
             Spacer(Modifier.height(24.dp))
 
-            if (!phoneLogin) {
-                Text(
-                    text = "Вход в аккаунт",
-                    color = LoginSurfaceWhite,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(8.dp))
-            } else if (uiState.otpStep == LoginOtpStep.PHONE) {
-                Text(
-                    text = "Войти или создать аккаунт",
-                    color = LoginSurfaceWhite,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "Пришлём код подтверждения",
-                    color = LoginSurfaceWhite.copy(0.92f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(20.dp))
-                LoginCredentialField(
-                    value = russianPhoneFieldValue(uiState.phoneNationalDigits),
-                    onValueChange = { viewModel.onPhoneChange(it.text) },
-                    label = "Телефон",
-                    error = uiState.phoneError,
-                    keyboardType = KeyboardType.Phone,
-                    imeAction = ImeAction.Done,
-                    onImeAction = { viewModel.requestOtp() },
-                )
-                Spacer(Modifier.height(16.dp))
-                Button(
-                    onClick = { viewModel.requestOtp() },
-                    enabled = !uiState.isLoading,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = LoginSurfaceWhite, contentColor = LoginBackground),
-                ) {
-                    if (uiState.isLoading) {
-                        CircularProgressIndicator(Modifier.size(22.dp), color = LoginBackground, strokeWidth = 2.dp)
-                    } else {
-                        Text("Продолжить", fontWeight = FontWeight.Bold)
-                    }
-                }
-                uiState.error?.let { err ->
-                    Spacer(Modifier.height(12.dp))
-                    LoginNoticeBanner(message = err)
-                }
-                TextButton(onClick = { viewModel.toggleEmailLogin() }) {
-                    Text(
-                        if (uiState.showEmailLogin) "Скрыть другие варианты входа" else "Другие варианты входа",
-                        color = LoginSurfaceWhite,
-                        textDecoration = TextDecoration.Underline,
-                    )
-                }
-            } else {
-                Text(
-                    text = "Код подтверждения",
-                    color = LoginSurfaceWhite,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                uiState.otpInstruction?.let {
-                    Spacer(Modifier.height(6.dp))
-                    Text(it, color = LoginSurfaceWhite.copy(0.9f), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
-                }
-                if (uiState.otpChannel == "max") {
-                    uiState.otpDeeplink?.let { link ->
-                        TextButton(onClick = {
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
-                            }
-                        }) {
-                            Text(
-                                "Открыть Max",
-                                color = LoginSurfaceWhite,
-                                textDecoration = TextDecoration.Underline,
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                Box(Modifier.offset { IntOffset(otpShake.value.roundToInt(), 0) }) {
-                    LoginCredentialField(
-                        value = uiState.otpCode,
-                        onValueChange = viewModel::onOtpCodeChange,
-                        label = "Код",
-                        error = uiState.otpError,
-                        keyboardType = KeyboardType.NumberPassword,
-                        imeAction = ImeAction.Done,
-                        onImeAction = { viewModel.verifyOtp() },
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                OtpResendBlock(
-                    sentCount = uiState.otpSendCount,
-                    secondsLeft = uiState.resendSecondsLeft,
-                    loading = uiState.isLoading,
-                    supportPhone = uiState.supportPhone,
-                    supportEmail = uiState.supportEmail,
-                    onResend = { viewModel.requestOtp() },
-                    onOtherMethod = { viewModel.openOtherLoginMethods() },
-                )
-                TextButton(onClick = { viewModel.backToPhoneStep() }) {
-                    Text(
-                        "Назад",
-                        color = LoginSurfaceWhite.copy(0.85f),
-                        textDecoration = TextDecoration.Underline,
-                    )
-                }
-            }
+            Text(
+                text = "Вход в аккаунт",
+                color = LoginSurfaceWhite,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(8.dp))
 
-            if (phoneLogin && uiState.otpStep != LoginOtpStep.PHONE) {
-                uiState.error?.let { err ->
-                    Spacer(Modifier.height(12.dp))
-                    LoginNoticeBanner(message = err)
-                }
-            }
-
-            if (!phoneLogin || uiState.otpStep == LoginOtpStep.PHONE) {
-            AnimatedVisibility(
-                visible = uiState.showEmailLogin || !phoneLogin,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
-            ) {
             Column {
             Spacer(Modifier.height(8.dp))
 
             LoginCredentialField(
                 value = uiState.email,
                 onValueChange = viewModel::onEmailChange,
-                label = if (phoneLogin) "Email" else "Логин",
+                label = "Логин",
                 error = uiState.emailError,
                 keyboardType = KeyboardType.Email,
                 imeAction = ImeAction.Next,
@@ -538,16 +302,13 @@ fun LoginScreen(
                     Text("Войти", fontWeight = FontWeight.Bold)
                 }
             }
-            // Ошибки email-входа — сразу под «Войти». OTP-ошибку не дублируем (она под «Продолжить»).
             when {
                 uiState.loginHintCode != "password_not_set" &&
                     !uiState.validationSummary.isNullOrBlank() -> {
                     Spacer(Modifier.height(10.dp))
                     LoginNoticeBanner(message = uiState.validationSummary!!)
                 }
-                !phoneLogin &&
-                    uiState.error != null &&
-                    uiState.validationSummary == null -> {
+                uiState.error != null && uiState.validationSummary == null -> {
                     Spacer(Modifier.height(10.dp))
                     LoginNoticeBanner(message = uiState.error!!)
                 }
@@ -599,11 +360,8 @@ fun LoginScreen(
                 onClick = { viewModel.onBiometricLoginClick(it) },
             )
             }
-            }
-            }
 
-            if (!phoneLogin || uiState.otpStep == LoginOtpStep.PHONE) {
-                Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(12.dp))
                 Text(
                     text = "Вы у нас впервые?",
                     color = LoginSurfaceWhite.copy(0.92f),
@@ -635,16 +393,8 @@ fun LoginScreen(
                         textDecoration = TextDecoration.Underline,
                     )
                 }
-            }
 
             Spacer(Modifier.height(24.dp))
-        }
-        if (uiState.showSmartCaptcha && Brand.smartCaptchaEnabled) {
-            SmartCaptchaDialog(
-                siteKey = Brand.smartCaptchaSiteKey,
-                onToken = { viewModel.onSmartCaptchaToken(it) },
-                onDismiss = { viewModel.dismissSmartCaptcha() },
-            )
         }
         SnackbarHost(
             hostState = snackbarHostState,

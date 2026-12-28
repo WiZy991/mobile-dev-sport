@@ -78,16 +78,11 @@ fun RegisterSurveyScreen(
                     }
                 }
 
-                Text(
-                    "Выбрать пункт, откуда вы о нас узнали",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Center
+                RegisterFlowHeader(
+                    step = 1,
+                    title = "Откуда вы про нас узнали?",
+                    total = registerFlowSteps(uiState.phoneRegistration == true),
                 )
-
-                Spacer(Modifier.height(16.dp))
 
                 ReferralSourceOptions.items.forEach { (key, label) ->
                     SurveyOptionRow(
@@ -115,19 +110,10 @@ fun RegisterSurveyScreen(
                 }
 
                 Spacer(Modifier.height(24.dp))
-                Button(
+                RegisterPrimaryButton(
+                    text = "Далее",
                     onClick = { if (viewModel.submitSurvey()) onSubmit() },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.White,
-                        contentColor = Primary
-                    )
-                ) {
-                    Text("ОТПРАВИТЬ", fontWeight = FontWeight.Bold)
-                }
+                )
                 Spacer(Modifier.height(16.dp))
         }
     }

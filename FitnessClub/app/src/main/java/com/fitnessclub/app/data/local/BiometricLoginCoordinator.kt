@@ -112,7 +112,7 @@ object BiometricLoginCoordinator {
                         val plain = c.doFinal(ct)
                         onDone(String(plain, Charsets.UTF_8), null, false)
                     } catch (e: Exception) {
-                        onDone(null, e.userMessage("Не удалось войти по отпечатку. Войдите по коду из SMS."), true)
+                        onDone(null, e.userMessage("Не удалось войти по отпечатку. Войдите по паролю."), true)
                     }
                 }
 

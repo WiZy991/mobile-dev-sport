@@ -2,10 +2,17 @@ package com.fitnessclub.app.ui.screens.home
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -56,6 +63,10 @@ fun HomeScreen(
     onNavigateToTrainingDetails: (String) -> Unit = {},
     onNavigateToTrainingDiary: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {},
+    onNavigateToContractData: () -> Unit = {},
+    onNavigateToDocuments: () -> Unit = {},
+    onNavigateToHelp: () -> Unit = {},
+    onNavigateToHallVisits: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -141,6 +152,17 @@ fun HomeScreen(
                         promotions = uiState.promotions,
                         onOpenShop = onNavigateToShop,
                         onOpenSubscriptions = onNavigateToSubscriptionPlans,
+                        onOpenSchedule = onNavigateToSchedule,
+                        onOpenTrainers = onNavigateToTrainers,
+                        onOpenClub = onNavigateToClubInfo,
+                        onOpenProfile = onNavigateToProfile,
+                        onOpenNotifications = onNavigateToNotifications,
+                        onOpenPersonal = onNavigateToPersonalTraining,
+                        onOpenDiary = onNavigateToTrainingDiary,
+                        onOpenContract = onNavigateToContractData,
+                        onOpenDocuments = onNavigateToDocuments,
+                        onOpenHelp = onNavigateToHelp,
+                        onOpenVisits = onNavigateToHallVisits,
                     )
                 }
             }
@@ -188,24 +210,38 @@ fun HomeScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PromoBanner(
     promotions: List<ClubPromotion>,
     onOpenShop: () -> Unit,
     onOpenSubscriptions: () -> Unit,
+    onOpenSchedule: () -> Unit,
+    onOpenTrainers: () -> Unit,
+    onOpenClub: () -> Unit,
+    onOpenProfile: () -> Unit,
+    onOpenNotifications: () -> Unit,
+    onOpenPersonal: () -> Unit,
+    onOpenDiary: () -> Unit,
+    onOpenContract: () -> Unit,
+    onOpenDocuments: () -> Unit,
+    onOpenHelp: () -> Unit,
+    onOpenVisits: () -> Unit,
 ) {
     if (promotions.isEmpty()) return
-    var current by remember(promotions) { mutableStateOf(0) }
-    val currentPromotion = promotions[current.coerceIn(0, promotions.lastIndex)]
     val context = LocalContext.current
     val density = LocalDensity.current
-    // Системный шрифт телефона не раздувает баннер и не обрезает текст.
     val fixedType = Density(density = density.density, fontScale = 1f)
+    val pagerState = rememberPagerState(pageCount = { promotions.size })
+    var held by remember { mutableStateOf(false) }
 
-    LaunchedEffect(promotions, current) {
-        if (promotions.size <= 1) return@LaunchedEffect
-        delay(4500)
-        current = (current + 1) % promotions.size
+    LaunchedEffect(promotions.size, held, pagerState.settledPage) {
+        if (promotions.size <= 1 || held) return@LaunchedEffect
+        delay(8_000)
+        if (!held && !pagerState.isScrollInProgress) {
+            val next = (pagerState.currentPage + 1) % promotions.size
+            pagerState.animateScrollToPage(next)
+        }
     }
 
     fun openPromo(promo: ClubPromotion) {
@@ -213,94 +249,125 @@ private fun PromoBanner(
             "subscriptions" -> onOpenSubscriptions()
             "url" -> openExternalUrl(context, promo.actionValue)
             "none" -> Unit
+            "schedule" -> onOpenSchedule()
+            "trainers" -> onOpenTrainers()
+            "club" -> onOpenClub()
+            "profile" -> onOpenProfile()
+            "notifications" -> onOpenNotifications()
+            "personal" -> onOpenPersonal()
+            "diary" -> onOpenDiary()
+            "contract" -> onOpenContract()
+            "documents" -> onOpenDocuments()
+            "help" -> onOpenHelp()
+            "visits" -> onOpenVisits()
+            "shop" -> onOpenShop()
             else -> onOpenShop()
         }
     }
 
     CompositionLocalProvider(LocalDensity provides fixedType) {
-        Card(
+        HorizontalPager(
+            state = pagerState,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp)
-                .clickable { openPromo(currentPromotion) },
-            shape = RoundedCornerShape(20.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-        ) {
-            Box(
+                .wrapContentHeight()
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        held = true
+                        waitForUpOrCancellation()
+                        held = false
+                    }
+                },
+        ) { page ->
+            val promo = promotions[page]
+            val showButton = promo.buttonText.isNotBlank()
+            Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 160.dp)
-                    .background(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(
-                                parsePromoColor(currentPromotion.bgFrom, Primary),
-                                parsePromoColor(currentPromotion.bgTo, AccentBlue)
-                            )
-                        )
-                    )
+                    .padding(16.dp)
+                    .clickable(enabled = promo.actionType.lowercase() != "none") { openPromo(promo) },
+                shape = RoundedCornerShape(20.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
-                if (!currentPromotion.imageUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = currentPromotion.imageUrl,
-                        contentDescription = null,
-                        modifier = Modifier.matchParentSize(),
-                        contentScale = ContentScale.Crop
-                    )
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .background(Color.Black.copy(alpha = 0.25f))
-                    )
-                }
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(20.dp)
-                ) {
-                    Text(
-                        text = currentPromotion.title,
-                        fontSize = 22.sp,
-                        lineHeight = 26.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                    val subtitle = currentPromotion.subtitle.orEmpty()
-                    if (subtitle.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = subtitle,
-                            fontSize = 15.sp,
-                            lineHeight = 20.sp,
-                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.95f),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(14.dp))
-                    PromoActionButton(
-                        label = currentPromotion.buttonText.ifBlank { "Подробнее" },
-                        onClick = { openPromo(currentPromotion) },
-                    )
-                    currentPromotion.buttons.orEmpty().forEach { link ->
-                        if (link.text.isBlank() || link.url.isBlank()) return@forEach
-                        Spacer(modifier = Modifier.height(8.dp))
-                        PromoActionButton(
-                            label = link.text,
-                            onClick = { openExternalUrl(context, link.url) },
-                        )
-                    }
-                    if (promotions.size > 1) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            promotions.forEachIndexed { index, _ ->
-                                Box(
-                                    modifier = Modifier
-                                        .size(if (index == current) 8.dp else 6.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (index == current) MaterialTheme.colorScheme.onPrimary
-                                            else MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.55f)
-                                        )
+                        .heightIn(min = 160.dp)
+                        .background(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(
+                                    parsePromoColor(promo.bgFrom, Primary),
+                                    parsePromoColor(promo.bgTo, AccentBlue)
                                 )
+                            )
+                        )
+                ) {
+                    if (!promo.imageUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = promo.imageUrl,
+                            contentDescription = null,
+                            modifier = Modifier.matchParentSize(),
+                            contentScale = ContentScale.Crop
+                        )
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .background(Color.Black.copy(alpha = 0.25f))
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp)
+                    ) {
+                        Text(
+                            text = promo.title,
+                            fontSize = 22.sp,
+                            lineHeight = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                        val subtitle = promo.subtitle.orEmpty()
+                        if (subtitle.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = subtitle,
+                                fontSize = 15.sp,
+                                lineHeight = 20.sp,
+                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.95f),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (showButton) {
+                            Spacer(modifier = Modifier.height(14.dp))
+                            PromoActionButton(
+                                label = promo.buttonText,
+                                onClick = { openPromo(promo) },
+                            )
+                        }
+                        promo.buttons.orEmpty().forEach { link ->
+                            if (link.text.isBlank() || link.url.isBlank()) return@forEach
+                            Spacer(modifier = Modifier.height(8.dp))
+                            PromoActionButton(
+                                label = link.text,
+                                onClick = { openExternalUrl(context, link.url) },
+                            )
+                        }
+                        if (promotions.size > 1) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                promotions.forEachIndexed { index, _ ->
+                                    Box(
+                                        modifier = Modifier
+                                            .size(if (index == pagerState.currentPage) 8.dp else 6.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (index == pagerState.currentPage) MaterialTheme.colorScheme.onPrimary
+                                                else MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.55f)
+                                            )
+                                    )
+                                }
                             }
                         }
                     }

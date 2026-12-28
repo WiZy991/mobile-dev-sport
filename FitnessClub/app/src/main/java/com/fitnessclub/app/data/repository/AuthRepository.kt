@@ -580,11 +580,23 @@ class AuthRepository @Inject constructor(
     fun getCurrentUser(): Flow<User?> = tokenManager.getUser()
 
     /** Подтягивает свежий профиль с сервера и обновляет кэш (например, club_name). */
-    suspend fun refreshCurrentUser(): User? {
-        val profileRes = runCatching { api.getProfile() }.getOrNull()
-        val user = profileRes?.takeIf { it.isSuccessful }?.body() ?: return null
-        tokenManager.saveUser(user)
-        return user
+    suspend fun refreshCurrentUser(): User? = refreshCurrentUserResult().getOrNull()
+
+    suspend fun refreshCurrentUserResult(): ApiResult<User> {
+        return try {
+            val profileRes = api.getProfile()
+            val user = profileRes.takeIf { it.isSuccessful }?.body()
+            if (user != null) {
+                tokenManager.saveUser(user)
+                ApiResult.Success(user)
+            } else {
+                errorFrom(profileRes, "Не удалось загрузить данные")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ApiResult.Error(e.userMessage("Не удалось загрузить данные"))
+        }
     }
 
     /** Обновление профиля (PUT /user/profile). Возвращает актуального пользователя и кэширует его. */
@@ -761,8 +773,15 @@ class AuthRepository @Inject constructor(
 
     private fun errorFrom(response: Response<*>, fallback: String): ApiResult.Error {
         val parsed = parseAuthError(response, fallback)
+        val message = if (response.code() == 409 &&
+            (parsed.authCode == null || parsed.message == fallback)
+        ) {
+            "Такой телефон или email уже используются. Войдите в аккаунт или восстановите пароль."
+        } else {
+            parsed.message
+        }
         return ApiResult.Error(
-            parsed.message,
+            message,
             response.code(),
             parsed.authCode,
             parsed.captchaId,
@@ -846,6 +865,8 @@ class AuthRepository @Inject constructor(
 
     private fun humanizeKnownAuthMessages(text: String, code: String?): String {
         when (code?.trim()) {
+            "email_taken", "phone_taken", "contact_taken" ->
+                return "Такой телефон или email уже используются. Войдите в аккаунт или восстановите пароль."
             "password_not_set" -> return passwordNotSetHintMessage()
             "passport_locked", "profile_locked" ->
                 return "На ваши данные приобретён активный абонемент. Если данные изменились, свяжитесь со службой поддержки."
@@ -868,6 +889,10 @@ class AuthRepository @Inject constructor(
             passwordNotSetHintMessage()
         "Этот email уже привязан к аккаунту Сбер ID. Войдите через Сбер ID и задайте пароль в Профиле → Изменить пароль." ->
             passwordNotSetHintMessage()
+        "Аккаунт с этим email уже есть. Войдите с помощью SMS или восстановите пароль." ->
+            passwordNotSetHintMessage()
+        "Такой телефон или email уже используются. Пожалуйста, используйте «Вход». Если не помните пароль — войдите с помощью SMS или восстановите пароль." ->
+            "Такой телефон или email уже используются. Войдите в аккаунт или восстановите пароль."
         "Пароль должен быть не менее 6 символов" -> "Пароль должен быть не менее 6 символов"
         "Некорректный email" -> "Некорректный email"
         "User with this email already exists",
@@ -921,6 +946,6 @@ fun ApiResult.Error.isSessionRejected(): Boolean =
 
 internal fun passwordNotSetHintMessage(): String =
     "Аккаунт с этим email уже есть.\n\n" +
-        "Войдите с помощью SMS или восстановите пароль."
+        "Восстановите пароль или войдите другим способом."
 
 internal fun loginPasswordRequiredMessage(): String = "Введите пароль"

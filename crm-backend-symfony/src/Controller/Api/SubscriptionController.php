@@ -15,6 +15,7 @@ use App\Service\Api\SubscriptionLifecycleService;
 use App\Service\Api\SubscriptionQueueService;
 use App\Service\CurrentUserResolver;
 use App\Service\Notification\ClientNotificationScheduler;
+use App\Service\Payment\SingleVisitPurchasePolicy;
 use App\Service\Payment\SubscriptionPurchaseQuoteService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -38,6 +39,7 @@ class SubscriptionController extends AbstractController
         private readonly bool $alfaAcquiringEnabled = false,
         private readonly ClientNotificationScheduler $notificationScheduler,
         private readonly SubscriptionQueueService $queue,
+        private readonly SingleVisitPurchasePolicy $singleVisitPurchasePolicy,
     ) {}
 
     #[Route('', name: 'api_subscriptions_list', methods: ['GET'])]
@@ -200,6 +202,15 @@ class SubscriptionController extends AbstractController
             return $sberGate;
         }
 
+        $singleVisitDenial = $this->singleVisitPurchasePolicy->denialReason($user, $plan);
+        if ($singleVisitDenial !== null) {
+            return $this->json([
+                'error' => $singleVisitDenial,
+                'message' => $singleVisitDenial,
+                'code' => 'single_visit_not_allowed',
+            ], 403);
+        }
+
         $quote = $this->quoteService->quote($plan, $promoCodeRaw, false, $user);
         $price = $quote->finalPrice;
         $discountAmount = $quote->discountAmount;
@@ -273,9 +284,12 @@ class SubscriptionController extends AbstractController
     public function plans(Request $request): JsonResponse
     {
         $user = $this->userResolver->resolve($request);
-        $plans = $this->planCatalog->sortForDisplay(
-            $this->em->getRepository(SubscriptionPlan::class)->findAll(),
-        );
+        $plans = array_values(array_filter(
+            $this->planCatalog->sortForDisplay(
+                $this->em->getRepository(SubscriptionPlan::class)->findAll(),
+            ),
+            fn (SubscriptionPlan $plan): bool => $this->singleVisitPurchasePolicy->canPurchase($user, $plan),
+        ));
 
         $freezePolicy = $this->freezePolicy;
         $quoteService = $this->quoteService;

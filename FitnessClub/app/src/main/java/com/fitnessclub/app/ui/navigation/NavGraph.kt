@@ -152,9 +152,6 @@ fun NavGraph(
             LoginScreen(
                 viewModel = viewModel,
                 startWithSber = startWithSber,
-                onNavigateToPhoneRegister = {
-                    navController.navigate(Screen.Register.route)
-                },
                 onNavigateToRegister = {
                     navController.navigate(Screen.Register.route) {
                         launchSingleTop = true
@@ -236,19 +233,13 @@ fun NavGraph(
                     navController.getBackStackEntry(Screen.Register.route)
                 }
                 val viewModel: RegisterViewModel = hiltViewModel(parentEntry)
-                val surveyState by viewModel.uiState.collectAsState()
                 RegisterSurveyScreen(
                     viewModel = viewModel,
                     onBack = {
                         navController.popBackStack(Screen.Login.route, inclusive = false)
                     },
                     onSubmit = {
-                        val next = if (surveyState.phoneRegistration == true) {
-                            RegisterRoutes.EMAIL
-                        } else {
-                            RegisterRoutes.CLUB_PICK
-                        }
-                        navController.navigate(next)
+                        navController.navigate(RegisterRoutes.CLUB_PICK)
                     },
                 )
             }
@@ -276,11 +267,9 @@ fun NavGraph(
                     onRetryClubs = viewModel::loadClubs,
                     isSubmitting = registerState.isLoading,
                     submitError = registerState.emailWaitMessage ?: registerState.error,
-                    phoneRegistration = registerState.phoneRegistration == true,
+                    phoneRegistration = false,
                     onBack = {
-                        if (registerState.phoneRegistration == true) {
-                            navController.popBackStack(RegisterRoutes.FORM, inclusive = false)
-                        } else if (!navController.popBackStack(RegisterRoutes.SURVEY, inclusive = false)) {
+                        if (!navController.popBackStack(RegisterRoutes.SURVEY, inclusive = false)) {
                             navController.popBackStack(Screen.Login.route, inclusive = false)
                         }
                     },
@@ -288,11 +277,7 @@ fun NavGraph(
                         viewModel.onClubSelected(club)
                     },
                     onContinueToRegister = {
-                        if (registerState.phoneRegistration == true) {
-                            viewModel.register()
-                        } else {
-                            navController.navigate(RegisterRoutes.FORM) { launchSingleTop = true }
-                        }
+                        navController.navigate(RegisterRoutes.FORM) { launchSingleTop = true }
                     },
                 )
             }
@@ -318,6 +303,12 @@ fun NavGraph(
                     },
                     onNeedClubPick = {
                         navController.navigate(RegisterRoutes.CLUB_PICK)
+                    },
+                    onBack = {
+                        viewModel.clearError()
+                        if (!navController.popBackStack(RegisterRoutes.CLUB_PICK, inclusive = false)) {
+                            navController.popBackStack(Screen.Login.route, inclusive = false)
+                        }
                     },
                 )
             }

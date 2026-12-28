@@ -1,6 +1,7 @@
 package com.fitnessclub.app.ui.screens.profile
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,12 +40,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.fitnessclub.app.ui.components.LoadErrorState
 import com.fitnessclub.app.ui.theme.Primary
 import com.fitnessclub.app.ui.util.openUrgentSupport
 
@@ -125,7 +129,25 @@ fun ContractDataScreen(
             )
         },
     ) { padding ->
-        Column(
+        when {
+            uiState.isLoading -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
+            }
+            uiState.loadError != null -> {
+                LoadErrorState(
+                    message = uiState.loadError!!,
+                    onRetry = { viewModel.load() },
+                    modifier = Modifier.padding(padding),
+                )
+            }
+            else -> Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
@@ -145,6 +167,7 @@ fun ContractDataScreen(
             ContractField(
                 value = uiState.name,
                 onValueChange = viewModel::onName,
+                onBlur = { viewModel.onFieldBlur("name") },
                 label = "ФИО",
                 enabled = !locked,
                 error = uiState.fieldErrors["name"],
@@ -153,6 +176,7 @@ fun ContractDataScreen(
             ContractField(
                 value = uiState.birthDigits,
                 onValueChange = viewModel::onBirthDigits,
+                onBlur = { viewModel.onFieldBlur("dob") },
                 label = "Дата рождения",
                 enabled = !locked,
                 error = uiState.fieldErrors["dob"],
@@ -164,6 +188,7 @@ fun ContractDataScreen(
                 ContractField(
                     value = uiState.series,
                     onValueChange = viewModel::onSeries,
+                    onBlur = { viewModel.onFieldBlur("series") },
                     label = "Серия",
                     enabled = !locked,
                     error = uiState.fieldErrors["series"],
@@ -173,6 +198,7 @@ fun ContractDataScreen(
                 ContractField(
                     value = uiState.number,
                     onValueChange = viewModel::onNumber,
+                    onBlur = { viewModel.onFieldBlur("number") },
                     label = "Номер",
                     enabled = !locked,
                     error = uiState.fieldErrors["number"],
@@ -183,6 +209,7 @@ fun ContractDataScreen(
             ContractField(
                 value = uiState.issuedBy,
                 onValueChange = viewModel::onIssuedBy,
+                onBlur = { viewModel.onFieldBlur("issuedBy") },
                 label = "Кем выдан",
                 enabled = !locked,
                 error = uiState.fieldErrors["issuedBy"],
@@ -191,6 +218,7 @@ fun ContractDataScreen(
             ContractField(
                 value = uiState.issueDigits,
                 onValueChange = viewModel::onIssueDigits,
+                onBlur = { viewModel.onFieldBlur("issue") },
                 label = "Дата выдачи",
                 enabled = !locked,
                 error = uiState.fieldErrors["issue"],
@@ -201,6 +229,7 @@ fun ContractDataScreen(
             ContractField(
                 value = uiState.address,
                 onValueChange = viewModel::onAddress,
+                onBlur = { viewModel.onFieldBlur("address") },
                 label = "Адрес прописки",
                 enabled = !locked,
                 error = uiState.fieldErrors["address"],
@@ -245,6 +274,7 @@ fun ContractDataScreen(
             }
             Spacer(Modifier.height(8.dp))
         }
+        }
     }
 }
 
@@ -252,6 +282,7 @@ fun ContractDataScreen(
 private fun ContractField(
     value: String,
     onValueChange: (String) -> Unit,
+    onBlur: () -> Unit = {},
     label: String,
     enabled: Boolean,
     error: String?,
@@ -266,12 +297,16 @@ private fun ContractField(
     } else {
         value
     }
+    var hadFocus by remember { mutableStateOf(false) }
     OutlinedTextField(
         value = shown,
         onValueChange = { if (enabled) onValueChange(it) },
         label = { Text(label) },
         placeholder = placeholder?.let { { Text(it) } },
-        modifier = modifier,
+        modifier = modifier.onFocusChanged { state ->
+            if (hadFocus && !state.isFocused) onBlur()
+            hadFocus = state.isFocused
+        },
         singleLine = minLines == 1,
         minLines = minLines,
         maxLines = if (minLines == 1) 1 else Int.MAX_VALUE,
