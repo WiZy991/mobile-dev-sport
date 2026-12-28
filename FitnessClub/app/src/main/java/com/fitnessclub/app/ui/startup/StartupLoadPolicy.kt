@@ -5,7 +5,7 @@ const val STARTUP_SLOW_LOAD_MS = 5_500L
 
 const val SLOW_LOAD_NOTICE_TITLE = "Нет подключения."
 const val SLOW_LOAD_NOTICE_MESSAGE =
-    "Слабый сигнал или нет сети. Пожалуйста, проверьте сеть на смартфоне или подключитесь к WiFi."
+    "Слабый сигнал или нет сети. Пожалуйста, проверьте сеть на смартфоне или подключитесь к WiFi. Вы можете войти в клуб по QR-коду."
 
 fun shouldRevealApp(
     localSessionReady: Boolean,
