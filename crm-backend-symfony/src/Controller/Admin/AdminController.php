@@ -94,7 +94,6 @@ class AdminController extends AbstractController
         private readonly PromoBroadcastNotifier $promoBroadcastNotifier,
         private readonly StaffClubRentalService $staffClubRental,
         private readonly UserPasswordHasherInterface $passwordHasher,
-        private readonly \App\Service\Payment\SingleVisitPurchasePolicy $singleVisitPurchasePolicy,
     ) {}
 
     private function buildMenu(): array
@@ -2631,13 +2630,6 @@ class AdminController extends AbstractController
         $returnStatus = $request->request->get('return_status', '');
         if (!$user->hasRequiredDataForSubscription()) {
             $this->addFlash('warning', 'Заполните паспортные данные и дату рождения клиента перед выдачей абонемента.');
-            return $this->redirectToRoute('admin_client_show', ['id' => $user->getId()]);
-        }
-
-        $singleVisitDenial = $this->singleVisitPurchasePolicy->denialReason($user, $plan);
-        if ($singleVisitDenial !== null) {
-            $this->addFlash('danger', $singleVisitDenial);
-
             return $this->redirectToRoute('admin_client_show', ['id' => $user->getId()]);
         }
 

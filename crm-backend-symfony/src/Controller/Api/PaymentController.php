@@ -6,7 +6,6 @@ use App\Entity\Payment;
 use App\Service\CurrentUserResolver;
 use App\Service\Payment\PaymentStatusSyncService;
 use App\Service\Payment\SubscriptionPaymentInitService;
-use App\Service\Payment\SingleVisitPurchasePolicy;
 use App\Service\Payment\SubscriptionPurchaseQuoteService;
 use App\Service\Payment\YooKassaChargeService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -25,7 +24,6 @@ class PaymentController extends AbstractController
         private readonly SubscriptionPaymentInitService $initService,
         private readonly PaymentStatusSyncService $statusSyncService,
         private readonly YooKassaChargeService $yooKassaChargeService,
-        private readonly SingleVisitPurchasePolicy $singleVisitPurchasePolicy,
     ) {}
 
     private function requireUser(Request $request): JsonResponse|array
@@ -103,15 +101,6 @@ class PaymentController extends AbstractController
         $plan = $this->quoteService->findPlan($planIdRaw);
         if (!$plan) {
             return $this->json(['error' => 'Plan not found'], 404);
-        }
-
-        $singleVisitDenial = $this->singleVisitPurchasePolicy->denialReason($auth['user'], $plan);
-        if ($singleVisitDenial !== null) {
-            return $this->json([
-                'error' => $singleVisitDenial,
-                'message' => $singleVisitDenial,
-                'code' => 'single_visit_not_allowed',
-            ], 403);
         }
 
         $quote = $this->quoteService->quote($plan, $promoCodeRaw, false, $auth['user']);
